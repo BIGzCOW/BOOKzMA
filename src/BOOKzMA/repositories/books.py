@@ -194,6 +194,15 @@ async def list_visible(
     return [BookProgress(book=book, pages_read=int(read)) for book, read in result.all()]
 
 
+@dataclass(frozen=True)
+class BookPeriod:
+    book: UserBook
+    pages_in_period: int
+    pages_total: int
+    total_pages: int | None
+    status: str
+
+
 async def get_progress(session: AsyncSession, user_id: int, book_id: int) -> BookProgress | None:
     pages = func.coalesce(func.sum(PageLog.pages_read), 0).label("pages_read")
     row = (
@@ -205,6 +214,37 @@ async def get_progress(session: AsyncSession, user_id: int, book_id: int) -> Boo
         )
     ).one_or_none()
     return BookProgress(book=row[0], pages_read=int(row[1])) if row else None
+
+
+async def reading_in_period(
+    session: AsyncSession, user_id: int, start: date, end: date
+) -> list[BookPeriod]:
+    period_pages = func.coalesce(
+        func.sum(case((PageLog.day.between(start, end), PageLog.pages_read), else_=0)),
+        0,
+    ).label("pages_in_period")
+    total_pages_sum = func.coalesce(func.sum(PageLog.pages_read), 0).label("pages_total")
+    result = await session.execute(
+        select(UserBook, period_pages, total_pages_sum)
+        .outerjoin(PageLog, PageLog.user_book_id == UserBook.id)
+        .where(UserBook.user_id == user_id)
+        .group_by(UserBook.id)
+        .order_by(period_pages.desc(), total_pages_sum.desc())
+        .limit(3)
+    )
+    out: list[BookPeriod] = []
+    for row in result.all():
+        book = row[0]
+        out.append(
+            BookPeriod(
+                book=book,
+                pages_in_period=int(row[1] or 0),
+                pages_total=int(row[2] or 0),
+                total_pages=book.total_pages,
+                status=book.status,
+            )
+        )
+    return [b for b in out if b.pages_in_period > 0]
 
 
 async def set_note(session: AsyncSession, user_id: int, book_id: int, note: str | None) -> bool:

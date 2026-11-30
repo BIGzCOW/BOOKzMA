@@ -46,3 +46,28 @@ async def last_read_day(session: AsyncSession, user_id: int) -> date | None:
     return await session.scalar(
         select(func.max(ReadingLog.day)).where(ReadingLog.user_id == user_id)
     )
+
+
+async def activity_counts(
+    session: AsyncSession, user_id: int, start: date, end: date
+) -> dict[date, int]:
+    from BOOKzMA.db.models import PageLog, UserBook
+
+    stmt = (
+        select(PageLog.day, func.coalesce(func.sum(PageLog.pages_read), 0))
+        .join(UserBook, UserBook.id == PageLog.user_book_id)
+        .where(UserBook.user_id == user_id, PageLog.day.between(start, end))
+        .group_by(PageLog.day)
+    )
+    result = await session.execute(stmt)
+    counts = {row[0]: int(row[1]) for row in result.all()}
+    # ensure reading days with no page logs count as 1
+    rdays = await session.execute(
+        select(ReadingLog.day).where(
+            ReadingLog.user_id == user_id,
+            ReadingLog.day.between(start, end),
+        )
+    )
+    for (d,) in rdays.all():
+        counts.setdefault(d, 1)
+    return counts

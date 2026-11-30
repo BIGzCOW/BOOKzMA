@@ -38,3 +38,8 @@ repos:
       - id: mixed-line-ending
         args: [--fix=lf]
         exclude: ^\.github/skills/
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks

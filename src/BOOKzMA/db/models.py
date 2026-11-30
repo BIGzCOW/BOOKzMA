@@ -35,6 +35,8 @@ class User(Base):
         String(64), default=DEFAULT_TIMEZONE, server_default=DEFAULT_TIMEZONE
     )
     leaderboard_opt_out: Mapped[bool] = mapped_column(default=False, server_default="false")
+    weekly_summary_opt_out: Mapped[bool] = mapped_column(default=False, server_default="false")
+    first_read_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -627,3 +629,67 @@ class MesbakBuddyQueue(Base):
         BigInteger, ForeignKey("mesbak_profiles.user_id", ondelete="CASCADE"), primary_key=True
     )
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WeeklySummaryDelivery(Base):
+    """Idempotent weekly summary delivery tracking (Phase 2)."""
+
+    __tablename__ = "weekly_summary_deliveries"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'prompted', 'sent', 'failed')",
+            name="ck_weekly_delivery_status",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    prompted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+
+
+class WrappedDelivery(Base):
+    """Per-user, per-year Wrapped delivery tracking (Phase 4)."""
+
+    __tablename__ = "wrapped_deliveries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "year", name="uq_wrapped_user_year"),
+        CheckConstraint(
+            "status IN ('pending', 'generating', 'generated', 'sending', 'sent', 'failed')",
+            name="ck_wrapped_delivery_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    year: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InsightUsageDay(Base):
+    """Daily aggregated KPIs for insight cards (Phase 6)."""
+
+    __tablename__ = "insight_usage_days"
+    __table_args__ = (
+        CheckConstraint(
+            "generated >= 0 AND delivered >= 0 AND failed >= 0 AND prompts_sent >= 0",
+            name="ck_insight_usage_day_nonnegative",
+        ),
+    )
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), primary_key=True)
+    generated: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    delivered: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    failed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    prompts_sent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

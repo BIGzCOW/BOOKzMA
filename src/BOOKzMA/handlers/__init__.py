@@ -7,6 +7,7 @@ from BOOKzMA.handlers import (
     books,
     buddy,
     catalog,
+    insights,
     onboarding,
     mesbak,
     mesbak_social,
@@ -44,6 +45,7 @@ def get_router() -> Router:
         reminders.router,
         timezone.router,
         weekly.router,
+        insights.router,
         books.form_router,
         admin.router,
     )

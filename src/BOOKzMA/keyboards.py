@@ -105,6 +105,7 @@ def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text="⚙️ تنظیمات")],
             [KeyboardButton(text=toggle_text)],
+            [KeyboardButton(text="📊 بینش مطالعه")],
             [KeyboardButton(text="🗑 حذف حساب")],
             [KeyboardButton(text="🏠 خانه")],
         ],
@@ -127,6 +128,7 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
 def more_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
         [KeyboardButton(text="📊 خلاصهٔ هفتگی")],
+        [KeyboardButton(text="📊 بینش مطالعه")],
         [KeyboardButton(text="🏅 لیدربورد")],
         [KeyboardButton(text="💬 پشتیبانی")],
         [KeyboardButton(text="💚 حمایت از پروژه")],
@@ -299,6 +301,7 @@ def profile_kb(opt_out: bool, mesbak_active: bool = False) -> InlineKeyboardMark
             )
         ],
         [_btn("🏅 لیدربورد استریک", "leaderboard")],
+        [_btn("📊 بینش مطالعه", "insights")],
     ]
     if mesbak_active:
         rows.append([_btn("🪥 استریک مسباک", "mesbak:open")])
@@ -693,6 +696,15 @@ def weekly_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[_btn("🔙 برگشت", "home")]])
 
 
+def weekly_prompt_kb(week_start: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("📊 دیدن خلاصه هفته", f"insights:weekly:{week_start}")],
+            [_btn("🏠 منوی اصلی", "home")],
+        ]
+    )
+
+
 def onboarding_time_kb() -> InlineKeyboardMarkup:
     presets = [_btn(f"⏰ {t}", f"onb:{t.replace(':', '')}") for t in PRESET_TIMES]
     rows = _chunk(presets, 2)
@@ -771,5 +783,18 @@ def mesbak_buddy_nudge_prompt_kb() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [_btn("🔔 تلنگر به همهٔ مسباک‌نزده‌ها", "mesbak:buddy:nudge:all")],
             [_btn("فعلاً نه", "mesbak:buddy:nudge:dismiss")],
+        ]
+    )
+
+
+def insights_kb(opt_out: bool = False) -> InlineKeyboardMarkup:
+    toggle_text = "➕ فعال‌سازی خلاصه هفتگی" if opt_out else "➖ غیرفعال‌سازی خلاصه هفتگی"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("📊 کارت این هفته", "insights:weekly")],
+            [_btn("🔥 نقشه حرارتی سال", "insights:heatmap")],
+            [_btn("🎁 خلاصه سال (Wrapped)", "insights:wrapped")],
+            [_btn(toggle_text, "insights:weekly:toggle")],
+            [_btn("🏠 منوی اصلی", "home")],
         ]
     )
