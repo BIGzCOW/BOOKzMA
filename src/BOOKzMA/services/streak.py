@@ -1,6 +1,8 @@
 from collections.abc import Iterable
 from datetime import date, timedelta
 
+from BOOKzMA.services.calendar import week_start_saturday
+
 
 def compute_streak(days: Iterable[date], today: date, freeze_days: Iterable[date] = ()) -> int:
     # اگه امروز هنوز نخونده ولی دیروز خونده، استریک تا آخر امروز زنده‌ست
@@ -76,7 +78,8 @@ def weekly_summary(
 ) -> dict[str, object]:
     day_set = set(days)
     frozen_set = set(freeze_days)
-    week_days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    week_start = week_start_saturday(today)
+    week_days = [week_start + timedelta(days=offset) for offset in range(7)]
     read_days = [day for day in week_days if day in day_set]
     return {
         "start": week_days[0],

@@ -605,10 +605,47 @@ def streak_leaderboard(scores: list[tuple[int, str]]) -> str:
     return "\n".join(lines)
 
 
-def support() -> str:
+def insights_menu(displayed_streak: int, longest_streak: int, freeze_balance: int) -> str:
     return (
-        "💬 <b>پشتیبانی و ارتباط</b>\n\nبرای گزارش مشکل، پیشنهاد یا انتقاد، پیام پشتیبانی بفرست. "
+        "📊 <b>بینش مطالعه</b>\n\n"
+        f"🔥 استریک فعلی: {fa(displayed_streak)} روز\n"
+        f"🏆 بهترین استریک: {fa(longest_streak)} روز\n"
+        f"🛡️ فریزهای موجود: {fa(freeze_balance)}\n\n"
+        "یکی از کارت‌های زیر رو انتخاب کن تا به‌صورت عکس برات بسازم:"
     )
+
+
+def insights_weekly_caption() -> str:
+    return "📊 خلاصه هفتگی مطالعه."
+
+
+def insights_fallback_weekly() -> str:
+    return (
+        "⚠️ نتونستم عکس بسازم (شاید سقف روزانه تکمیل شده یا خطایی پیش اومده).\n"
+        "خلاصهٔ متنی هفته رو می‌تونی از منوی «خلاصهٔ هفتگی» ببینی."
+    )
+
+
+def insights_heatmap_coming_soon() -> str:
+    return "🔥 نقشه حرارتی سال در حال توسعه‌ست. به‌زودی اضافه می‌شه!"
+
+
+def insights_wrapped_coming_soon() -> str:
+    return "🎁 خلاصه سال (Wrapped) در حال توسعه‌ست. به‌زودی اضافه می‌شه!"
+
+
+def weekly_summary_prompt() -> str:
+    return (
+        "📊 <b>خلاصه هفتگی</b>\n\n"
+        "هفته که گذشت تموم شد؛ خلاصه‌ی مطالعه‌ت این هفته اینجاست. "
+        "روی دکمه زیر بزن تا کارت رو ببینی:"
+    )
+
+
+def weekly_summary_opt_out_confirm(opt_out: bool) -> str:
+    if opt_out:
+        return "✅ خلاصه هفتگی غیرفعال شد. دیگه هر شنبه پیام نمی‌گیری."
+    return "✅ خلاصه هفتگی فعال شد. هر شنبه ساعت ۹ صبح کارت هفته برات میاد."
 
 
 SUPPORT_ASK_MESSAGE = "پیام یا فایل موردنظرت رو بفرست؛ به مدیران پشتیبانی می‌رسه."

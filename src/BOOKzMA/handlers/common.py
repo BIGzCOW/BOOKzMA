@@ -21,6 +21,10 @@ async def show(event: Message | CallbackQuery, text: str, kb: InlineKeyboardMark
         await event.answer(text, reply_markup=kb)
         return
     if isinstance(event.message, Message):
+        # اگر پیام عکس/کپشن هست، edit_text کار نمی‌کنه؛ پیام جدید بفرست
+        if event.message.photo:
+            await event.message.answer(text, reply_markup=kb)
+            return
         try:
             await event.message.edit_text(text, reply_markup=kb)
         except TelegramBadRequest as e:

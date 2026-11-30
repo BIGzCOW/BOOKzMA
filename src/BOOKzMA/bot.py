@@ -14,7 +14,7 @@ from BOOKzMA.handlers import get_router
 from BOOKzMA.middlewares.db import DbSessionMiddleware
 from BOOKzMA.middlewares.membership import MembershipMiddleware
 from BOOKzMA.middlewares.rate_limit import RateLimitMiddleware
-from BOOKzMA.services.scheduler import reminder_loop
+from BOOKzMA.services.scheduler import reminder_loop, weekly_summary_loop
 from BOOKzMA.services.mesbak_scheduler import mesbak_reminder_loop
 from BOOKzMA.services.broadcast import broadcast_loop
 from BOOKzMA.services.risk_alert import risk_alert_loop
@@ -64,10 +64,11 @@ async def start_bot(
     dp.include_router(get_router())
 
     reminders_task = asyncio.create_task(reminder_loop(bot, session_pool))
+    weekly_task = asyncio.create_task(weekly_summary_loop(bot, session_pool))
     mesbak_task = asyncio.create_task(mesbak_reminder_loop(bot, session_pool))
     broadcast_task = asyncio.create_task(broadcast_loop(bot, session_pool))
     risk_alert_task = asyncio.create_task(risk_alert_loop(bot, session_pool))
-    tasks = [reminders_task, mesbak_task, broadcast_task, risk_alert_task]
+    tasks = [reminders_task, weekly_task, mesbak_task, broadcast_task, risk_alert_task]
     catalog_path = settings.channel_catalog_db_path
     if catalog_path is not None:
         if catalog_path.is_file():

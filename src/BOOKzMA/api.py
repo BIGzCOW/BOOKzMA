@@ -418,7 +418,7 @@ def create_app(
 
         # Collect all user data
         readings_data = await session.execute(
-            select(ReadingLog).where(ReadingLog.user_id == user.id).order_by(ReadingLog.read_date)
+            select(ReadingLog).where(ReadingLog.user_id == user.id).order_by(ReadingLog.day)
         )
         reminders_data = await session.execute(
             select(Reminder).where(Reminder.user_id == user.id).order_by(Reminder.remind_at)
@@ -426,10 +426,10 @@ def create_app(
         freezes_data = await session.execute(
             select(StreakFreeze)
             .where(StreakFreeze.user_id == user.id)
-            .order_by(StreakFreeze.freeze_date)
+            .order_by(StreakFreeze.day)
         )
         badges_data = await session.execute(
-            select(Badge).where(Badge.user_id == user.id).order_by(Badge.earned_at)
+            select(Badge).where(Badge.user_id == user.id).order_by(Badge.awarded_day)
         )
         mesbak_data = await session.execute(
             select(MesbakEntry)
@@ -444,60 +444,64 @@ def create_app(
         output = StringIO()
         writer = csv.writer(output)
 
+        def csv_safe(value: str) -> str:
+            # Prevent CSV formula injection for user-controlled text (OWASP).
+            if value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                return "'" + value
+            return value
+
         # User info
         writer.writerow(["# User Information"])
         writer.writerow(["Field", "Value"])
         writer.writerow(["id", user.id])
-        writer.writerow(["username", user.username or ""])
+        writer.writerow(["username", csv_safe(user.username or "")])
         writer.writerow(["timezone", user.timezone])
         writer.writerow(["created_at", user.created_at.isoformat() if user.created_at else ""])
         writer.writerow([])
 
         # Readings
         writer.writerow(["# Reading Log"])
-        writer.writerow(["id", "read_date", "created_at"])
+        writer.writerow(["id", "day", "created_at"])
         for r in readings_data.scalars():
             created_at_str = r.created_at.isoformat() if r.created_at else ""
-            writer.writerow([r.id, r.read_date.isoformat(), created_at_str])
+            writer.writerow([r.id, r.day.isoformat(), created_at_str])
         writer.writerow([])
 
         # Reminders
         writer.writerow(["# Reminders"])
-        writer.writerow(["id", "remind_at", "created_at", "deleted_at"])
+        writer.writerow(["id", "remind_at", "last_sent_on", "attempt_count"])
         for r in reminders_data.scalars():
-            created_at_str = r.created_at.isoformat() if r.created_at else ""
-            deleted_at_str = r.deleted_at.isoformat() if r.deleted_at else ""
-            writer.writerow([r.id, r.remind_at.isoformat(), created_at_str, deleted_at_str])
+            writer.writerow([r.id, r.remind_at.isoformat(), r.last_sent_on or "", r.attempt_count])
         writer.writerow([])
 
         # Streak Freezes
         writer.writerow(["# Streak Freezes"])
-        writer.writerow(["id", "freeze_date", "source", "created_at"])
+        writer.writerow(["id", "day", "kind", "quantity"])
         for f in freezes_data.scalars():
-            created_at_str = f.created_at.isoformat() if f.created_at else ""
-            writer.writerow([f.id, f.freeze_date.isoformat(), f.source, created_at_str])
+            writer.writerow([f.id, f.day.isoformat(), f.kind, f.quantity])
         writer.writerow([])
 
         # Badges
         writer.writerow(["# Badges"])
-        writer.writerow(["id", "badge_type", "earned_at"])
+        writer.writerow(["id", "code", "awarded_day"])
         for b in badges_data.scalars():
-            writer.writerow([b.id, b.badge_type, b.earned_at.isoformat() if b.earned_at else ""])
+            writer.writerow([b.id, b.code, b.awarded_day.isoformat()])
         writer.writerow([])
 
         # Mesbak Entries
         writer.writerow(["# Mesbak Entries"])
-        writer.writerow(["id", "text", "created_at"])
+        writer.writerow(["day", "slot", "daily_goal", "created_at"])
         for m in mesbak_data.scalars():
-            writer.writerow([m.id, m.text, m.created_at.isoformat() if m.created_at else ""])
+            created_at_str = m.created_at.isoformat() if m.created_at else ""
+            writer.writerow([m.day.isoformat(), m.slot, m.daily_goal, created_at_str])
         writer.writerow([])
 
         # Page Logs
         writer.writerow(["# Page Logs"])
-        writer.writerow(["id", "book_id", "page", "created_at"])
+        writer.writerow(["id", "user_book_id", "day", "pages_read", "created_at"])
         for p in pagelog_data.scalars():
             created_at_str = p.created_at.isoformat() if p.created_at else ""
-            writer.writerow([p.id, p.book_id, p.page, created_at_str])
+            writer.writerow([p.id, p.user_book_id, p.day.isoformat(), p.pages_read, created_at_str])
 
         output.seek(0)
 

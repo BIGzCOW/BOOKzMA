@@ -601,3 +601,28 @@ async def streak_stats(session: AsyncSession) -> dict[str, int]:
         "max_current_streak": max(current_streaks, default=0),
         "max_record_streak": best_streak,
     }
+
+
+async def upsert_insight_usage(
+    session: AsyncSession, day: date, kind: str,
+    generated: int = 0, delivered: int = 0, failed: int = 0, prompts_sent: int = 0
+) -> None:
+    """Upsert daily insight usage KPIs."""
+    from BOOKzMA.db.models import InsightUsageDay
+    from sqlalchemy.dialects.postgresql import insert
+
+    stmt = insert(InsightUsageDay).values(
+        day=day, kind=kind,
+        generated=generated, delivered=delivered, failed=failed, prompts_sent=prompts_sent
+    )
+    await session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[InsightUsageDay.day, InsightUsageDay.kind],
+            set_={
+                "generated": InsightUsageDay.generated + generated,
+                "delivered": InsightUsageDay.delivered + delivered,
+                "failed": InsightUsageDay.failed + failed,
+                "prompts_sent": InsightUsageDay.prompts_sent + prompts_sent,
+            },
+        )
+    )

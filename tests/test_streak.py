@@ -55,21 +55,37 @@ def test_week_strip():
 
 
 def test_weekly_summary_counts_only_the_last_seven_days():
+    # TODAY = 2026-10-21 (Wednesday), Saturday-start week: 2026-10-17 (Sat) to 2026-10-23 (Fri)
+    # ago(0)=2026-10-21, ago(2)=2026-10-19, ago(6)=2026-10-15, ago(7)=2026-10-14
+    # Only ago(0), ago(2) fall within the week (ago(6), ago(7) are before week start 10-17)
     summary = weekly_summary([ago(0), ago(2), ago(6), ago(7)], TODAY)
 
-    assert summary["start"] == ago(6)
-    assert summary["end"] == TODAY
-    assert summary["days_read"] == 3
+    # Week starts on Saturday 2026-10-17
+    week_start = date(2026, 10, 17)
+    week_end = date(2026, 10, 23)
+    assert summary["start"] == week_start
+    assert summary["end"] == week_end
+    assert summary["days_read"] == 2  # ago(0), ago(2)
     assert summary["streak"] == 1
     assert len(summary["days"]) == 7
 
 
 def test_weekly_summary_keeps_freeze_out_of_read_count():
+    # TODAY = 2026-10-21 (Wednesday), Saturday-start week: 2026-10-17 (Sat) to 2026-10-23 (Fri)
+    # ago(0)=2026-10-21 (Wed), ago(1)=2026-10-20 (Tue), ago(2)=2026-10-19 (Mon)
     summary = weekly_summary([ago(0), ago(2)], TODAY, [ago(1)])
 
+    week_start = date(2026, 10, 17)
+    week_end = date(2026, 10, 23)
+    assert summary["start"] == week_start
+    assert summary["end"] == week_end
     assert summary["days_read"] == 2
     assert summary["streak"] == 3
-    assert summary["days"][5] == {"date": ago(1), "read": False, "frozen": True}
+    # Day index 5 in the week (0=Sat, 5=Thu) should be ago(1) which is Tue 2026-10-20
+    # Wait, let me check: week_days = [Sat, Sun, Mon, Tue, Wed, Thu, Fri]
+    # week_days = [Sat 10-17, Sun 10-18, Mon 10-19, Tue 10-20, Wed 10-21, Thu 10-22, Fri 10-23]
+    # ago(1) = 2026-10-20 (Tue) = index 3
+    assert summary["days"][3] == {"date": ago(1), "read": False, "frozen": True}
 
 
 def test_freeze_protects_only_one_missed_day_after_reading_resumes():
