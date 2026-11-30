@@ -184,6 +184,28 @@ class TestCacheKey:
         assert key == "insight:123:weekly_card:2026-10-19"
 
 
+class TestWeeklyCardFreshness:
+    def test_weekly_card_reflects_new_reading(self):
+        """Regression: a manually requested weekly card must reflect fresh data
+        instead of returning a stale cached image from earlier in the same week."""
+        import asyncio
+
+        from BOOKzMA.services.insights import generate_weekly_card_image
+
+        today = date(2026, 10, 21)  # Wednesday; both calls share the same week
+        user_id = 987_654_321  # unique, avoids cache/limiter collisions with other tests
+
+        first, err1 = asyncio.run(generate_weekly_card_image(user_id, [], [], today, "کاربر"))
+        assert err1 is None
+        assert first
+
+        second, err2 = asyncio.run(generate_weekly_card_image(user_id, [today], [], today, "کاربر"))
+        assert err2 is None
+        assert second
+
+        assert second != first, "weekly card did not refresh after a new reading was added"
+
+
 class TestPeriodFunctions:
     def test_get_current_week_period(self):
         from BOOKzMA.services.insights import get_current_week_period

@@ -178,18 +178,23 @@ async def generate_weekly_card_image(
     user_name: str = "",
     session=None,
 ) -> tuple[bytes | None, str | None]:
-    period = get_current_week_period(today)
     summary = streak_weekly_summary(days, today, frozen_days)
     summary["freezes_used"] = len(
         [d for d in frozen_days if d >= summary["start"] and d <= summary["end"]]
     )
 
-    return await generate_with_limits(
-        user_id,
-        "weekly_card",
-        period,
-        generate_weekly_card_async,
-        summary,
-        user_name,
-        ttl_seconds=3600,
-    )
+    # Manual "insights" cards are requested on demand and must always reflect the
+    # latest data, so they bypass the image cache entirely. Caching by
+    # (user, week) alone would serve a stale card until the TTL expired or the
+    # process restarted. The production limiter still guards abuse.
+    allowed, error = check_production_limit(user_id, "weekly_card")
+    if not allowed:
+        return None, error
+
+    try:
+        data = await generate_weekly_card_async(summary, user_name)
+    except Exception as e:
+        return None, f"خطا در تولید تصویر: {type(e).__name__}"
+
+    record_production(user_id, "weekly_card")
+    return data, None
