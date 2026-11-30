@@ -16,12 +16,16 @@ depends_on = None
 def upgrade() -> None:
     op.add_column(
         "users",
-        sa.Column("weekly_summary_opt_out", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "weekly_summary_opt_out", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
     )
     op.add_column("users", sa.Column("first_read_date", sa.Date(), nullable=True))
     op.create_table(
         "weekly_summary_deliveries",
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("week_start", sa.Date(), primary_key=True),
         sa.Column("prompted_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True),
@@ -32,7 +36,9 @@ def upgrade() -> None:
     op.create_table(
         "wrapped_deliveries",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("year", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False, server_default="pending"),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),

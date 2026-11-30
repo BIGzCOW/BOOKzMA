@@ -169,7 +169,9 @@ def _flame(draw, cx, cy, color, s=1.0):
         fill=color,
     )
     draw.ellipse((p(cx - 12 * s), p(cy - 6 * s), p(cx + 12 * s), p(cy + 18 * s)), fill=color)
-    draw.ellipse((p(cx - 5 * s), p(cy + 5 * s), p(cx + 5 * s), p(cy + 16 * s)), fill=(255, 255, 255, 110))
+    draw.ellipse(
+        (p(cx - 5 * s), p(cy + 5 * s), p(cx + 5 * s), p(cy + 16 * s)), fill=(255, 255, 255, 110)
+    )
 
 
 def _icon_badge(draw, cx, cy, color: Color, glyph):
@@ -228,7 +230,14 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
     rcy = 415
     _ring(draw, rcx, rcy, 120, 22, days_read / n, RING_FROM, RING_TO)
     draw_text(draw, (p(rcx), p(rcy - 14)), shape_text(_digits(days_read)), f_big, primary, "mm")
-    draw_text(draw, (p(rcx), p(rcy + 58)), shape_text(f"از {_digits(n)} روز"), f_small, secondary, "mm")
+    draw_text(
+        draw,
+        (p(rcx), p(rcy + 58)),
+        shape_text(f"از {_digits(n)} روز"),
+        f_small,
+        secondary,
+        "mm",
+    )
 
     # --- کارت‌های آمار ---
     stats = [
@@ -239,8 +248,22 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
         x0, y0, x1, y1 = box
         _glass(draw, box, 32)
         _icon_badge(draw, x1 - 28 - 28, y0 + 28 + 28, color, glyph)
-        draw_text(draw, (p(x1 - 28 - 56 - 16), p(y0 + 56)), shape_text(label), f_label, secondary, "rm")
-        draw_text(draw, (p(x1 - 28), p(y0 + 140)), shape_text(value), f_stat, color.as_tuple(), "rm")
+        draw_text(
+            draw,
+            (p(x1 - 28 - 56 - 16), p(y0 + 56)),
+            shape_text(label),
+            f_label,
+            secondary,
+            "rm",
+        )
+        draw_text(
+            draw,
+            (p(x1 - 28), p(y0 + 140)),
+            shape_text(value),
+            f_stat,
+            color.as_tuple(),
+            "rm",
+        )
 
     # --- تقویم هفته ---
     _glass(draw, cal_card, 36)
@@ -271,7 +294,12 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
             f_small, primary if is_today else (secondary if not is_future else dim), "mm",
         )
 
-        box = (p(ccx - circle_r), p(circle_cy - circle_r), p(ccx + circle_r), p(circle_cy + circle_r))
+        box = (
+            p(ccx - circle_r),
+            p(circle_cy - circle_r),
+            p(ccx + circle_r),
+            p(circle_cy + circle_r),
+        )
         if info["read"]:
             draw.ellipse(box, fill=C["success"].as_tuple())
             _check(draw, ccx, circle_cy, C["text_on_primary"].as_tuple())
