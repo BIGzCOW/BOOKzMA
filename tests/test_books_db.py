@@ -139,6 +139,7 @@ def test_started_books_only_returns_books_with_page_history():
         engine = create_async_engine(TEST_DATABASE_URL)
         pool = async_sessionmaker(engine, expire_on_commit=False)
         user_id = _user_id()
+        catalog_message_id = _user_id()
         reading_day = date(2026, 10, 29)
         try:
             async with pool.begin() as session:
@@ -146,8 +147,20 @@ def test_started_books_only_returns_books_with_page_history():
             async with pool.begin() as session:
                 _, started = await books_repo.add(session, user_id, "شروع‌شده", None, 100)
                 _, unstarted = await books_repo.add(session, user_id, "شروع‌نشده", None, 100)
+                session.add(
+                    BookCatalogEntry(
+                        message_id=catalog_message_id,
+                        source_row_id=catalog_message_id,
+                    )
+                )
+                await session.flush()
                 _, planned = await books_repo.add(
-                    session, user_id, "برنامه‌ریزی‌شده", None, None, catalog_message_id=901
+                    session,
+                    user_id,
+                    "برنامه‌ریزی‌شده",
+                    None,
+                    None,
+                    catalog_message_id=catalog_message_id,
                 )
                 assert started is not None and unstarted is not None and planned is not None
                 started_id = started.id
