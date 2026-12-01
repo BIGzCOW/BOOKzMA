@@ -28,6 +28,9 @@ def get_router() -> Router:
         | catalog.SEARCH_FORM_STATES
         | profile.SUPPORT_FORM_STATES
         | admin.ADMIN_FORM_STATES
+        | account.ACCOUNT_FORM_STATES
+        | reminders.REMINDER_FORM_STATES
+        | mesbak.MESBAK_FORM_STATES
     )
     router.message.middleware(book_navigation)
     router.callback_query.middleware(book_navigation)

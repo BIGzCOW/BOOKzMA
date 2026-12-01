@@ -146,7 +146,7 @@ async def on_menu_home(
         )
 
 
-@router.message(F.text.in_({f"••• {texts.MORE_LABEL}", "••• بیشتر", "🧭 بیشتر"}))
+@router.message(F.text.in_({f"••• {texts.MORE_LABEL}", "••• بیشتر", "🧭 بیشتر", "🔙 بازگشت"}))
 async def on_more(message: Message, state: FSMContext, settings: Settings) -> None:
     await state.clear()
     is_admin = bool(message.from_user and message.from_user.id in settings.admin_ids)

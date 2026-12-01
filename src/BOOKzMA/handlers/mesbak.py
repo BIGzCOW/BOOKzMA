@@ -34,6 +34,9 @@ class SetReminderTime(StatesGroup):
     waiting = State()
 
 
+MESBAK_FORM_STATES = frozenset(state.state for state in SetReminderTime.__all_states__)
+
+
 async def render_mesbak(
     event: Message | CallbackQuery,
     session: AsyncSession,
@@ -430,7 +433,7 @@ async def _save_time(callback: CallbackQuery, session: AsyncSession, slot: int, 
         return
     await session.commit()
     await callback.answer("ساعت یادآوری تغییر کرد ✅")
-    await render_mesbak(callback, session, tg)
+    await render_mesbak_settings(callback, session, tg)
 
 
 @router.callback_query(F.data.startswith("mesbak:settime:"))
@@ -499,7 +502,7 @@ async def on_custom_time(message: Message, session: AsyncSession, state: FSMCont
         return
     await session.commit()
     await state.clear()
-    await render_mesbak(message, session, message.from_user)
+    await render_mesbak_settings(message, session, message.from_user)
 
 
 @router.callback_query(F.data == "mesbak:exit")

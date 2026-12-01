@@ -87,15 +87,22 @@ def join_kb(missing: list[str]) -> InlineKeyboardMarkup:
 
 
 def home_kb(read_today: bool, mesbak_active: bool = False) -> InlineKeyboardMarkup:
-    read_text = "✅ امروز ثبت شد" if read_today else "📖 امروز خوندم"
-    return InlineKeyboardMarkup(inline_keyboard=[[_btn(read_text, "read")]])
+    if read_today:
+        rows = [
+            [_btn("📚 کتاب‌های من", "books")],
+            [_btn("📊 مشاهدهٔ پیشرفت", "insights")],
+        ]
+    else:
+        rows = [[_btn("📖 امروز خوندم", "read", ButtonStyle.SUCCESS)]]
+        if mesbak_active:
+            rows.append([_btn("🪥 ادامهٔ رکورد مسباک", "mesbak:open")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 MAIN_PRIMARY_LABELS = [
     f"📖 {texts.LOG_READING}",
     f"📚 {texts.LIBRARY}",
     f"🔎 {texts.SEARCH}",
-    f"📊 {texts.INSIGHTS}",
 ]
 
 
@@ -505,7 +512,7 @@ def mesbak_menu_kb() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="🪥 امروز"), KeyboardButton(text="🤝 رفیق‌های مسباک")],
             [KeyboardButton(text="📊 گزارش‌های مسباک"), KeyboardButton(text="⚙️ تنظیمات مسباک")],
             [KeyboardButton(text="🏁 چالش‌های مسباک"), KeyboardButton(text="🏆 لیگ مسباک")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text="🔙 بازگشت"), KeyboardButton(text="🏠 خانه")],
         ],
         resize_keyboard=True,
     )
@@ -564,7 +571,8 @@ def mesbak_settings_kb(reminders: list[tuple[int, str]]) -> InlineKeyboardMarkup
     rows.extend(
         [
             [_btn("🎯 تغییر هدف روزانه", "mesbak:choose_goal")],
-            [_btn("🔙 تنظیمات مسباک", "mesbak:settings")],
+            [_btn("🔙 منوی مسباک", "mesbak:open")],
+            [_btn("🏠 خانه", "home")],
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -572,7 +580,7 @@ def mesbak_settings_kb(reminders: list[tuple[int, str]]) -> InlineKeyboardMarkup
 
 def mesbak_goal_kb() -> InlineKeyboardMarkup:
     rows = _chunk([_btn(str(goal), f"mesbak:goal:{goal}") for goal in range(1, 6)], 5)
-    rows.append([_btn("🔙 برگشت", "mesbak:open")])
+    rows.append([_btn("🔙 برگشت به تنظیمات", "mesbak:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -589,6 +597,8 @@ def mesbak_screen_kb(
             rows.append([_btn(f"✅ نوبت {slot} ثبت شد", "mesbak:open")])
         else:
             rows.append([_btn(f"ثبت نوبت {slot}", f"mesbak:done:{today}:{slot}")])
+    rows.append([_btn("🔙 منوی مسباک", "mesbak:open")])
+    rows.append([_btn("🏠 خانه", "home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -600,12 +610,12 @@ def mesbak_time_kb(slot: int, existing: set[str]) -> InlineKeyboardMarkup:
     ]
     rows = _chunk(presets, 3)
     rows.append([_btn("✏️ ساعت دلخواه", f"mesbak:customtime:{slot}")])
-    rows.append([_btn("🔙 برگشت", "mesbak:open")])
+    rows.append([_btn("🔙 برگشت به تنظیمات", "mesbak:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def mesbak_cancel_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[_btn("🔙 انصراف", "mesbak:open")]])
+    return InlineKeyboardMarkup(inline_keyboard=[[_btn("🔙 برگشت به تنظیمات", "mesbak:settings")]])
 
 
 def mesbak_reminder_push_kb(day: str, slot: int) -> InlineKeyboardMarkup:

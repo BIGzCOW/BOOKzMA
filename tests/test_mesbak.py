@@ -241,7 +241,14 @@ def test_mesbak_sections_live_in_reply_menu_and_today_inline_is_contextual():
     } <= set(main_labels)
     assert {"📊 گزارش ۷ روز", "📅 گزارش ۳۰ روز"} <= set(report_labels)
     assert {"🎯 هدف روزانه", "⏰ زمان‌های یادآوری", "🚪 خروج از مسباک"} <= set(settings_labels)
-    assert today_callbacks == {"mesbak:done:20261107:1", "mesbak:done:20261107:2"}
+    assert today_callbacks == {
+        "mesbak:done:20261107:1",
+        "mesbak:done:20261107:2",
+        "mesbak:open",
+        "home",
+    }
+    assert "🔙 بازگشت" in main_labels
+    assert "🏠 خانه" in main_labels
 
 
 def test_mesbak_goal_keyboard_has_valid_rows_and_callbacks():
@@ -251,7 +258,17 @@ def test_mesbak_goal_keyboard_has_valid_rows_and_callbacks():
     assert [button.callback_data for button in keyboard.inline_keyboard[0]] == [
         f"mesbak:goal:{goal}" for goal in range(1, 6)
     ]
-    assert keyboard.inline_keyboard[1][0].callback_data == "mesbak:open"
+    assert keyboard.inline_keyboard[1][0].callback_data == "mesbak:settings"
+
+
+def test_mesbak_time_keyboard_returns_to_settings():
+    keyboard = keyboards.mesbak_time_kb(1, set())
+    callbacks = {
+        button.callback_data
+        for row in keyboard.inline_keyboard
+        for button in row
+    }
+    assert "mesbak:settings" in callbacks
 
 
 def test_league_toggle_button_color_matches_action():

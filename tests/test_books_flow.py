@@ -19,6 +19,7 @@ from aiogram.types import (
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers import books, catalog, profile
+from BOOKzMA.handlers.account import DeleteAccount
 from BOOKzMA.handlers.admin import NewBroadcast
 from BOOKzMA.handlers.mesbak import SetReminderTime
 from BOOKzMA.handlers.reminders import AddTime
@@ -282,7 +283,14 @@ def test_restore_archived_book_updates_status_and_renders_book(dispatcher, teleg
 
 
 @pytest.mark.parametrize(
-    "form_state", [AddTime.waiting, SetReminderTime.waiting, NewBroadcast.waiting_for_content]
+    "form_state",
+    [
+        AddTime.waiting,
+        SetReminderTime.waiting,
+        DeleteAccount.waiting_word,
+        DeleteAccount.waiting_confirm,
+        NewBroadcast.waiting_for_content,
+    ],
 )
 def test_library_menu_can_leave_other_input_forms(dispatcher, telegram, monkeypatch, form_state):
     bot, _ = telegram
