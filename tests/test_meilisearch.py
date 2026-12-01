@@ -200,3 +200,84 @@ def test_catalog_repository_accepts_single_word_and_maps_meili_hits():
         assert hits[0].file_size == 512
 
     asyncio.run(run_test())
+
+
+def test_reindex_catalog_rebuilds_index_before_force_sync(tmp_path, monkeypatch):
+    import BOOKzMA.reindex_catalog as reindex_module
+    from BOOKzMA.config import CatalogSettings
+
+    source_database = tmp_path / "channel_data.db"
+    source_database.touch()
+
+    class FakeSessionContext:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    class FakePool:
+        def __call__(self):
+            return FakeSessionContext()
+
+    class FakeEngine:
+        async def dispose(self):
+            return None
+
+    class FakeMeilisearch:
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def delete_index(self, *, task_timeout=300.0):
+            self.calls.append("delete")
+
+        async def ensure_index(self, *, task_timeout=300.0):
+            self.calls.append("ensure")
+
+        async def index_stats(self):
+            return {"numberOfDocuments": 2}
+
+        async def aclose(self):
+            return None
+
+    fake_meilisearch = FakeMeilisearch()
+
+    async def fake_sync_once(*args, **kwargs):
+        fake_meilisearch.calls.append("sync")
+        assert kwargs["force_reindex"] is True
+        assert kwargs["batch_size"] == 2500
+        return 2
+
+    async def entry_count(session):
+        return 2
+
+    async def pending_count(session):
+        return 0
+
+    monkeypatch.setattr(
+        reindex_module,
+        "create_session_pool",
+        lambda url: (FakeEngine(), FakePool()),
+    )
+    monkeypatch.setattr(
+        reindex_module,
+        "MeilisearchClient",
+        lambda *args, **kwargs: fake_meilisearch,
+    )
+    monkeypatch.setattr(reindex_module, "sync_once", fake_sync_once)
+    monkeypatch.setattr(reindex_module.book_catalog, "entry_count", entry_count)
+    monkeypatch.setattr(reindex_module.book_catalog, "pending_operation_count", pending_count)
+
+    settings = CatalogSettings(
+        channel_catalog_db_path=source_database,
+        meili_url="http://meili.test",
+        meili_api_key="test-key",
+    )
+
+    async def run_test():
+        changed, expected = await reindex_module.reindex_catalog(settings)
+        assert changed == 2
+        assert expected == 2
+
+    asyncio.run(run_test())
+    assert fake_meilisearch.calls == ["delete", "ensure", "sync"]

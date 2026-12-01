@@ -113,7 +113,15 @@ def test_group_book_callbacks_are_rejected_before_database_access(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("label", ["📚 کتابخانه من", "📚 کتابخانهٔ من"])
+@pytest.mark.parametrize(
+    "label",
+    [
+        f"📚 {texts.LIBRARY}",
+        "📚 کتابخانه من",
+        "📚 کتابخانهٔ من",
+        "📚 کتابهای من",
+    ],
+)
 def test_group_library_menu_does_not_publish_the_shelf(dispatcher, telegram, monkeypatch, label):
     bot, replies = telegram
     query = AsyncMock(side_effect=AssertionError("private data was queried"))

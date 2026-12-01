@@ -62,7 +62,14 @@ BOOK_FORM_STATES = frozenset(
 )
 
 
-@router.message(F.chat.type != "private", F.text.in_({"📚 کتابخانه من", "📚 کتابخانهٔ من"}))
+@router.message(F.chat.type != "private", F.text.in_(
+    {
+        f"📚 {texts.LIBRARY}",
+        "📚 کتابخانه من",
+        "📚 کتابخانهٔ من",
+        "📚 کتابهای من",
+    }
+))
 async def on_group_books(message: Message) -> None:
     await message.answer(texts.BOOK_PRIVATE_ONLY)
 
@@ -209,7 +216,16 @@ async def on_books(callback: CallbackQuery, session: AsyncSession, state: FSMCon
     await render_shelf(callback, session, user.id)
 
 
-@private_router.message(F.text.in_({"📚 کتابخانه من", "📚 کتابخانهٔ من"}))
+@private_router.message(
+    F.text.in_(
+        {
+            f"📚 {texts.LIBRARY}",
+            "📚 کتابهای من",
+            "📚 کتابخانه من",
+            "📚 کتابخانهٔ من",
+        }
+    )
+)
 async def on_books_menu(message: Message, session: AsyncSession, state: FSMContext) -> None:
     await state.clear()
     if message.from_user is None:

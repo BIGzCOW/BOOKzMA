@@ -147,6 +147,22 @@ async def on_catalog_search(
     await show(callback, texts.CATALOG_ASK_QUERY, keyboards.catalog_search_cancel_kb())
 
 
+@private_router.message(F.text.in_({f"🔎 {texts.SEARCH}", "🔎 پیدا کردن کتاب", "پیدا کردن کتاب"}))
+async def on_catalog_search_menu(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    catalog_search: MeilisearchClient | None = None,
+) -> None:
+    await state.clear()
+    await session.commit()
+    if catalog_search is None:
+        await message.answer(texts.CATALOG_NOT_CONFIGURED)
+        return
+    await state.set_state(SearchCatalog.waiting_for_query)
+    await message.answer(texts.CATALOG_ASK_QUERY, reply_markup=keyboards.catalog_search_cancel_kb())
+
+
 @private_router.message(SearchCatalog.waiting_for_query, F.text, flags={"book_form_input": True})
 async def on_catalog_query(
     message: Message,

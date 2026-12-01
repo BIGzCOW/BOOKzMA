@@ -292,6 +292,6 @@ def test_home_menu_restores_main_keyboard(monkeypatch):
         assert sent[0] == ("home", 777)
         assert sent[1][0] == texts.MAIN_MENU_HINT
         labels = [button.text for row in sent[1][1].keyboard for button in row]
-        assert "🧭 بیشتر" in labels
+        assert "••• بیشتر" in labels
 
     asyncio.run(run_test())

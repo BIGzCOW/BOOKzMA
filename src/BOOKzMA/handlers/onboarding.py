@@ -39,7 +39,7 @@ async def _finish(
     await render_home(callback, session, callback.from_user)
     if isinstance(callback.message, Message):
         await callback.message.answer(
-            "از منوی پایین استفاده کن.",
+            texts.MAIN_MENU_HINT,
             reply_markup=keyboards.menu_kb(callback.from_user.id in settings.admin_ids),
         )
 

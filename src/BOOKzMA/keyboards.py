@@ -7,6 +7,7 @@ from aiogram.types import (
 )
 from urllib.parse import quote, urlencode
 
+from BOOKzMA import texts
 from BOOKzMA.constants import (
     DELETE_REASONS,
     MAX_REMINDERS,
@@ -90,13 +91,33 @@ def home_kb(read_today: bool, mesbak_active: bool = False) -> InlineKeyboardMark
     return InlineKeyboardMarkup(inline_keyboard=[[_btn(read_text, "read")]])
 
 
-def menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
-    rows = [
-        [KeyboardButton(text="🏠 خانه"), KeyboardButton(text="👤 پروفایل")],
-        [KeyboardButton(text="📚 کتابخانه من"), KeyboardButton(text="🪥 مسباک")],
-        [KeyboardButton(text="🤝 رفیق مطالعه"), KeyboardButton(text="🧭 بیشتر")],
+MAIN_PRIMARY_LABELS = [
+    f"📖 {texts.LOG_READING}",
+    f"📚 {texts.LIBRARY}",
+    f"🔎 {texts.SEARCH}",
+    f"📊 {texts.INSIGHTS}",
+]
+
+
+def menu_kb(
+    is_admin: bool = False, *, contextual: list[str] | None = None
+) -> ReplyKeyboardMarkup:
+    primary_rows = [
+        [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[:2]],
+        [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[2:]],
     ]
-    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
+    if contextual is None:
+        contextual_row = [
+            KeyboardButton(text=f"🏠 {texts.HOME_LABEL}"),
+            KeyboardButton(text=f"••• {texts.MORE_LABEL}"),
+        ]
+    else:
+        contextual_row = [KeyboardButton(text=label) for label in contextual]
+        contextual_row.append(KeyboardButton(text=f"🏠 {texts.HOME_LABEL}"))
+        contextual_row.append(KeyboardButton(text=f"••• {texts.MORE_LABEL}"))
+    return ReplyKeyboardMarkup(
+        keyboard=[*primary_rows, contextual_row], resize_keyboard=True
+    )
 
 
 def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
@@ -105,9 +126,9 @@ def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text="⚙️ تنظیمات")],
             [KeyboardButton(text=toggle_text)],
-            [KeyboardButton(text="📊 بینش مطالعه")],
+            [KeyboardButton(text=f"📊 {texts.INSIGHTS}")],
             [KeyboardButton(text="🗑 حذف حساب")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")],
         ],
         resize_keyboard=True,
     )
@@ -119,7 +140,7 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="⏰ یادآورها")],
             [KeyboardButton(text="🌍 منطقه زمانی")],
             [KeyboardButton(text="🔙 پروفایل")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")],
         ],
         resize_keyboard=True,
     )
@@ -127,15 +148,14 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
 
 def more_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
-        [KeyboardButton(text="📊 خلاصهٔ هفتگی")],
-        [KeyboardButton(text="📊 بینش مطالعه")],
-        [KeyboardButton(text="🏅 لیدربورد")],
-        [KeyboardButton(text="💬 پشتیبانی")],
-        [KeyboardButton(text="💚 حمایت از پروژه")],
+        [KeyboardButton(text="👤 پروفایل"), KeyboardButton(text="🤝 رفیق مطالعه")],
+        [KeyboardButton(text="🪥 مسباک"), KeyboardButton(text="📊 خلاصهٔ هفتگی")],
+        [KeyboardButton(text=f"📊 {texts.INSIGHTS}"), KeyboardButton(text="🏅 لیدربورد")],
+        [KeyboardButton(text="💬 پشتیبانی"), KeyboardButton(text="💚 حمایت از پروژه")],
     ]
     if is_admin:
         rows.append([KeyboardButton(text="⚙️ مدیریت ربات")])
-    rows.append([KeyboardButton(text="🏠 خانه")])
+    rows.append([KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 

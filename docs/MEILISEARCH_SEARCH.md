@@ -26,7 +26,7 @@ Compose برای اجرای محلی هم `POSTGRES_PASSWORD`, `BOOKZMA_BACKUP_D
 python -m BOOKzMA.reindex_catalog
 ```
 
-فرمان از تنظیمات `CatalogSettings` استفاده می‌کند و به `BOT_TOKEN` نیاز ندارد. ابتدا index/settings را آماده می‌کند، SQLite را read-only در batchهای ۱۰٬۰۰۰تایی می‌خواند، PostgreSQL را با source reconcile می‌کند، taskهای Meilisearch را تا پایان دنبال می‌کند و در آخر تعداد سندها را با PostgreSQL می‌سنجد. اجرای مجدد idempotent است. در Compose می‌توان فرمان را داخل کانتینر bot اجرا کرد:
+فرمان از تنظیمات `CatalogSettings` استفاده می‌کند و به `BOT_TOKEN` نیاز ندارد. ابتدا index قدیمی را حذف می‌کند، index/settings را از نو می‌سازد، SQLite را read-only در batchهای ۲٬۵۰۰تایی می‌خواند، PostgreSQL را با source reconcile می‌کند، taskهای Meilisearch را تا پایان دنبال می‌کند و در آخر تعداد سندها را با PostgreSQL می‌سنجد. حذف index پیش از rebuild orphanهای سندهای قدیمی را از index مشتق‌شده پاک می‌کند. اجرای مجدد idempotent است. در Compose می‌توان فرمان را داخل کانتینر bot اجرا کرد:
 
 ```sh
 docker compose exec bot python -m BOOKzMA.reindex_catalog
