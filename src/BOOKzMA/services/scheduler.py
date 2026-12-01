@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import (
@@ -10,12 +10,13 @@ from aiogram.exceptions import (
     TelegramRetryAfter,
     TelegramServerError,
 )
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from BOOKzMA import keyboards, texts
+from BOOKzMA.db.models import User, WeeklySummaryDelivery
 from BOOKzMA.repositories import readings, streak_freezes, weekly_deliveries
 from BOOKzMA.repositories import reminders as reminders_repo
-from BOOKzMA.services.calendar import week_start_saturday
 from BOOKzMA.services.reminder_cleanup import process_pending, request_cleanup
 from BOOKzMA.services.streak import displayed_streak
 from BOOKzMA.utils import local_now
@@ -34,6 +35,38 @@ MAX_DELIVERY_ATTEMPTS = 3
 
 # Pre-compute the hour threshold for the prompt window
 WEEKLY_WINDOW_END_HOUR = WEEKLY_PROMPT_HOUR + int(WEEKLY_MAX_LATE.total_seconds() / 3600)
+
+# پنجرهٔ ارسال به وقت UTC: شنبهٔ ۹ تا ۱۵ به وقت هر منطقه‌ای بین UTC-12 و UTC+14
+# بین جمعهٔ ۱۹:۰۰ و شنبه/یکشنبهٔ ۰۳:۰۰ UTC می‌افتد. بیرون از این بازه هیچ
+# کاربری داخل پنجرهٔ محلی‌اش نیست و حلقه بدون کوئری رد می‌شود.
+_WEEKLY_WINDOW_START_MINUTES = 4 * 24 * 60 + 19 * 60  # Friday 19:00 UTC
+_WEEKLY_WINDOW_END_MINUTES = 6 * 24 * 60 + 3 * 60  # Sunday 03:00 UTC
+
+
+def in_weekly_prompt_window_utc(now: datetime) -> bool:
+    """آیا الان ممکن است منطقه‌زمانی‌ای داخل پنجرهٔ شنبهٔ محلی‌اش باشد؟"""
+    minutes = now.weekday() * 24 * 60 + now.hour * 60 + now.minute
+    return _WEEKLY_WINDOW_START_MINUTES <= minutes < _WEEKLY_WINDOW_END_MINUTES
+
+
+def weekly_prompt_week_start(now: datetime) -> date:
+    """شنبهٔ محلی که در لحظهٔ ``now`` پنجرهٔ ارسال در آن باز است.
+
+    داخل پنجره، هر کاربری که به وقت خودش شنبهٔ ۹ تا ۱۵ باشد دقیقاً همین روزِ
+    تقویمی را دارد، پس این تاریخ برای همه یکسان است. نباید آن را از «شنبهٔ
+    هفتهٔ جاریِ تاریخ UTC» حساب کرد:
+      * جمعهٔ UTC (۱۹:۰۰ تا ۲۴:۰۰) برای منطقه‌های UTC+10 تا +14 رخ می‌دهد و
+        شنبهٔ محلی همان لحظه «فردا» است؛
+      * شنبهٔ UTC ⇒ همان روز؛
+      * یکشنبهٔ UTC (فقط ۰۰:۰۰ تا ۰۳:۰۰) ⇒ شنبهٔ محلی «دیروز» است.
+    """
+    day = now.date()
+    weekday = now.weekday()
+    if weekday == 4:  # جمعه
+        return day + timedelta(days=1)
+    if weekday == 6:  # یکشنبه
+        return day - timedelta(days=1)
+    return day
 
 
 async def reminder_loop(bot: Bot, session_pool: async_sessionmaker[AsyncSession]) -> None:
@@ -139,90 +172,128 @@ async def weekly_summary_loop(bot: Bot, session_pool: async_sessionmaker[AsyncSe
 
 
 async def _send_weekly_prompts(bot: Bot, session_pool: async_sessionmaker[AsyncSession]) -> None:
+    now_utc = datetime.now(timezone.utc)
+    if not in_weekly_prompt_window_utc(now_utc):
+        return
+
+    # همهٔ کاربرانی که بررسی محلی را رد می‌کنند داخل همان شنبهٔ محلی‌اند، پس
+    # «هفتهٔ گذشته» برای همه یک تاریخ مشترک است و فقط یک کوئری لازم است.
+    last_week_start = weekly_prompt_week_start(now_utc) - timedelta(days=7)
+
     async with session_pool() as session:
-        # Get all eligible users (not opted out, not broadcast_unavailable)
-        from BOOKzMA.db.models import User
-        from sqlalchemy import select
-
-        # We need to check per-user timezone, so we'll iterate over all users
-        # For efficiency, we'll check if today is Saturday in UTC as a rough filter
-        # but the actual check is per-user
-        users_result = await session.execute(
-            select(User).where(
-                User.broadcast_unavailable.is_(False),
-                User.weekly_summary_opt_out.is_(False),
-            )
+        users = list(
+            (
+                await session.execute(
+                    select(User.id, User.timezone).where(
+                        User.broadcast_unavailable.is_(False),
+                        User.weekly_summary_opt_out.is_(False),
+                    )
+                )
+            ).all()
         )
-        users = users_result.scalars().all()
+        deliveries = {
+            delivery.user_id: delivery
+            for delivery in await session.scalars(
+                select(WeeklySummaryDelivery).where(
+                    WeeklySummaryDelivery.week_start == last_week_start
+                )
+            )
+        }
 
-        for user in users:
+        for user_id, timezone_name in users:
             try:
-                await _process_user_weekly_prompt(bot, session, user)
+                await _process_user_weekly_prompt(
+                    bot,
+                    session,
+                    user_id,
+                    timezone_name,
+                    last_week_start,
+                    deliveries.get(user_id),
+                    now_utc,
+                )
             except Exception:
-                log.exception("failed to process weekly prompt for user %s", user.id)
-        await session.commit()
+                log.exception("failed to process weekly prompt for user %s", user_id)
+                await session.rollback()
+            else:
+                # ثبت به‌ازای هر کاربر تا پیامِ فرستاده‌شده همیشه همراه DB باشد
+                # و پس از ری‌استارت دوباره ارسال نشود.
+                await session.commit()
 
 
 async def _process_user_weekly_prompt(
-    bot: Bot, session: AsyncSession, user
+    bot: Bot,
+    session: AsyncSession,
+    user_id: int,
+    timezone_name: str,
+    last_week_start: date,
+    delivery: WeeklySummaryDelivery | None,
+    now_utc: datetime,
 ) -> None:
-    tz_now = local_now(user.timezone)
-    today = tz_now.date()
+    tz_now = local_now(timezone_name)
 
-    # Only run on Saturday (week just ended)
-    if today.weekday() != 5:  # Saturday = 5 in Python (Mon=0)
+    # فقط شنبه، در پنجرهٔ ۹ صبح تا ۳ بعدازظهر وقت محلی
+    if tz_now.weekday() != 5:
         return
-
-    week_start = week_start_saturday(today)
-    # Ensure we're in the prompt window (9 AM to 3 PM)
     if tz_now.hour < WEEKLY_PROMPT_HOUR or tz_now.hour >= WEEKLY_WINDOW_END_HOUR:
         return
 
-    # Check if delivery already exists for this week
-    existing = await weekly_deliveries.get_delivery_for_user_week(session, user.id, week_start)
-    if existing and existing.status in ("prompted", "sent"):
-        return
+    if delivery is not None:
+        if delivery.status in ("prompted", "sent", "failed"):
+            return
+        if delivery.next_attempt_at is not None and delivery.next_attempt_at > now_utc:
+            return
+        if delivery.attempts >= MAX_DELIVERY_ATTEMPTS:
+            await weekly_deliveries.mark_delivery_failed(
+                session, user_id, last_week_start, "max_attempts"
+            )
+            return
+    else:
+        status, created = await weekly_deliveries.get_or_create_delivery(
+            session, user_id, last_week_start
+        )
+        if status == "exists" and created is not None and created.status != "pending":
+            return
 
-    # Insert delivery row (idempotent)
-    status, delivery = await weekly_deliveries.get_or_create_delivery(session, user.id, week_start)
-    if status == "unavailable":
-        return
-    if status == "exists" and delivery and delivery.status in ("prompted", "sent"):
-        return
-
-    # Send prompt
+    # هفته‌ای که دیروز (جمعه) تمام شد، نه هفتهٔ تازه‌شروع‌شدهٔ امروز.
     text = texts.weekly_summary_prompt()
     try:
         await bot.send_message(
-            user.id,
+            user_id,
             text,
-            reply_markup=keyboards.weekly_prompt_kb(week_start.isoformat()),
+            reply_markup=keyboards.weekly_prompt_kb(last_week_start.isoformat()),
         )
     except TelegramForbiddenError:
-        log.info("user %s blocked the bot during weekly prompt", user.id)
-        await weekly_deliveries.mark_delivery_failed(session, user.id, week_start, "user_blocked")
+        log.info("user %s blocked the bot during weekly prompt", user_id)
+        await weekly_deliveries.mark_delivery_failed(
+            session, user_id, last_week_start, "user_blocked"
+        )
         return
     except TelegramRetryAfter as e:
         log.warning(
             "rate limited on weekly prompt for user %s, retry after %s s",
-            user.id,
+            user_id,
             e.retry_after,
         )
-        next_attempt = datetime.now(timezone.utc) + timedelta(seconds=e.retry_after)
-        await weekly_deliveries.increment_attempts(session, user.id, week_start, next_attempt)
+        next_attempt = now_utc + timedelta(seconds=e.retry_after)
+        await weekly_deliveries.increment_attempts(
+            session, user_id, last_week_start, next_attempt
+        )
         return
     except (TelegramNetworkError, TelegramServerError):
-        log.exception("temporary Telegram failure for user %s weekly prompt", user.id)
+        log.exception("temporary Telegram failure for user %s weekly prompt", user_id)
+        await weekly_deliveries.increment_attempts(session, user_id, last_week_start)
         return
     except TelegramAPIError:
-        log.exception("could not send weekly prompt to %s", user.id)
-        await weekly_deliveries.mark_delivery_failed(session, user.id, week_start, "api_error")
+        log.exception("could not send weekly prompt to %s", user_id)
+        await weekly_deliveries.mark_delivery_failed(
+            session, user_id, last_week_start, "api_error"
+        )
         return
 
-    # Mark as prompted
     await weekly_deliveries.mark_delivery_prompted(
-        session, user.id, week_start, datetime.now(timezone.utc)
+        session, user_id, last_week_start, now_utc
     )
-    # Track prompt KPI
+    # KPI روزانه بر مبنای تاریخ UTC، هماهنگ با آنالیتیکس ادمین (D-08)
     from BOOKzMA.repositories.analytics import upsert_insight_usage
-    await upsert_insight_usage(session, today, "weekly", prompts_sent=1)
+
+    await upsert_insight_usage(session, now_utc.date(), "weekly", prompts_sent=1)

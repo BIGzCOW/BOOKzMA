@@ -4,9 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from aiogram import BaseMiddleware, Bot, Dispatcher
+from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.fsm.storage.memory import SimpleEventIsolation
 from aiogram.types import (
     CallbackQuery,
     Chat,
@@ -19,7 +18,7 @@ from aiogram.types import (
 
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
-from BOOKzMA.handlers import books, catalog, get_router, profile
+from BOOKzMA.handlers import books, catalog, profile
 from BOOKzMA.handlers.admin import NewBroadcast
 from BOOKzMA.handlers.mesbak import SetReminderTime
 from BOOKzMA.handlers.reminders import AddTime
@@ -29,20 +28,8 @@ from BOOKzMA.services.reading_registration import ReadingRegistration
 
 
 @pytest.fixture(scope="module")
-def dispatcher():
-    root = get_router()
-
-    class ObserveHandler(BaseMiddleware):
-        async def __call__(self, handler, event, data):
-            if data.get("capture_only"):
-                return data["handler"].callback.__name__
-            return await handler(event, data)
-
-    root.message.middleware(ObserveHandler())
-    root.callback_query.middleware(ObserveHandler())
-    dp = Dispatcher(events_isolation=SimpleEventIsolation())
-    dp.include_router(root)
-    return dp
+def dispatcher(bot_dispatcher):
+    return bot_dispatcher
 
 
 @pytest.fixture

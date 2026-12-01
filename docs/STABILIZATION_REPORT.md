@@ -3,6 +3,39 @@
 Status date: 2026-11-27
 Branch: `feat/stabilization-and-insights-2026-11` (from `main` @ `4cfd622`)
 
+## Update 2026-12-01 — branch `fix/insights-stabilization`
+
+PR #25 was merged, so this branch continues from `main` @ `b812c7a`. The environment
+constraints below no longer apply: a Python 3.12 venv, `ruff`, `alembic` and a disposable
+PostgreSQL 16 container are available, so everything previously marked owner-pending was run:
+
+- `ruff check .` → all checks passed.
+- `pytest` → 425 passed, 48 skipped (no `TEST_DATABASE_URL`).
+- `TEST_DATABASE_URL` → a disposable local PostgreSQL 16 (`bookzma_test` database) →
+  **473 passed, 0 skipped**.
+- `alembic upgrade head` → `0028`; `downgrade 0027` → `upgrade head` round-trip clean.
+
+New findings fixed on this branch:
+
+- **L-01 residual:** the export still raised `AttributeError` on `PageLog.user_id` and
+  `ReadingLog.id`; the DB-gated test only ran when `TEST_DATABASE_URL` was set, which is why
+  CI was the first place it could fail. Fixed and now passing locally against PostgreSQL.
+- **Migration 0028:** `0027` created both delivery tables with an `Integer` `user_id` while
+  `users.id` is `BigInteger`, so any real Telegram ID above 2**31 failed with
+  "integer out of range", and `weekly_summary_deliveries.last_error` was missing although the
+  repository writes it. Applied to an already-`0027` database (the owner's dev database is in
+  that state), so `0028` repairs it instead of editing an applied revision.
+- **`services/calendar.py::to_jalali`:** the `day <= 79` branch returned invalid dates such as
+  `(1403, 11, 69)`. Replaced with the algorithm verified against the Wikipedia Solar Hijri
+  table and shared with the weekly-card renderer.
+- **Weekly prompt targeting:** the "last week" date came from the UTC date, which pointed
+  users at UTC+10…UTC+14 at the wrong week for the first hours of their Saturday window.
+- **Weekly prompt hardening:** three-attempt cap, `next_attempt_at` backoff, UTC window gate,
+  opt-out/unavailable filtering, per-user commits, generic Persian error text.
+
+Remaining owner decisions (unchanged): F-06 admin error alert, F-07 Docker `HEALTHCHECK`,
+F-17 privacy text, N-07 card tone, L-03 sharing privacy default.
+
 ## Environment constraints (why some items are owner-pending)
 
 This session ran in an environment where runtime validation is not possible:

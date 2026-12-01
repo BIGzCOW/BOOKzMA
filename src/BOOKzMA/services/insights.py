@@ -1,3 +1,4 @@
+import logging
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -6,6 +7,8 @@ from datetime import date
 from BOOKzMA.services.calendar import week_start_saturday
 from BOOKzMA.services.images import generate_weekly_card_async
 from BOOKzMA.services.streak import weekly_summary as streak_weekly_summary
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -149,8 +152,9 @@ async def generate_with_limits(
 
     try:
         data = await generator_func(*args, **kwargs)
-    except Exception as e:
-        return None, f"خطا در تولید تصویر: {type(e).__name__}"
+    except Exception:
+        log.exception("insight image generation failed: user=%s kind=%s", user_id, kind)
+        return None, "خطا در تولید تصویر؛ لطفاً دوباره تلاش کن"
 
     set_cached_image(key, data, ttl_seconds)
     record_production(user_id, kind)
@@ -176,7 +180,6 @@ async def generate_weekly_card_image(
     frozen_days: list[date],
     today: date,
     user_name: str = "",
-    session=None,
 ) -> tuple[bytes | None, str | None]:
     summary = streak_weekly_summary(days, today, frozen_days)
     summary["freezes_used"] = len(
@@ -193,8 +196,9 @@ async def generate_weekly_card_image(
 
     try:
         data = await generate_weekly_card_async(summary, user_name)
-    except Exception as e:
-        return None, f"خطا در تولید تصویر: {type(e).__name__}"
+    except Exception:
+        log.exception("weekly card generation failed: user=%s", user_id)
+        return None, "خطا در تولید تصویر؛ لطفاً دوباره تلاش کن"
 
     record_production(user_id, "weekly_card")
     return data, None

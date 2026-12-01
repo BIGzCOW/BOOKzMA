@@ -66,22 +66,28 @@ class TestTextUtils:
         assert "۱" in shaped or "1" in shaped
 
     def test_wrap_text(self):
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
+
+        from BOOKzMA.services.images.utils import get_font
 
         img = Image.new("RGB", (100, 100))
         draw = ImageDraw.Draw(img)
-        font = ImageFont.load_default()
+        # باید از همان فونت/موتوری استفاده کنیم که کد اصلی می‌سازد؛ load_default
+        # موتور BASIC دارد و با پارامتر direction/raqm ناسازگار است.
+        font = get_font("regular", 16)
 
         lines = wrap_text(draw, "این یک متن طولانی برای تست است", font, 50)
         assert isinstance(lines, list)
         assert len(lines) >= 1
 
     def test_measure_text(self):
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
+
+        from BOOKzMA.services.images.utils import get_font
 
         img = Image.new("RGB", (100, 100))
         draw = ImageDraw.Draw(img)
-        font = ImageFont.load_default()
+        font = get_font("regular", 16)
 
         w, h = measure_text(draw, "تست", font)
         assert w > 0

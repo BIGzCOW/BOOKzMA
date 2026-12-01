@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spec `docs/specs/reading-insights-sharing.md` covering Reading Insights & Sharing
   (I-01, I-02, I-04–I-11; prerequisite I-15).
 - `docs/STABILIZATION_REPORT.md` with evidence-based status and owner-pending checklist.
+- Reading Insights surface shipped with PR #25 and hardened here: `insights` menu callbacks,
+  the PNG weekly card (`services/images/`), the image cache and production limiter (I-15),
+  and the automatic Saturday prompt (`services/scheduler.py` + `weekly_summary_deliveries`).
+- Migration `0028_delivery_tables_model_alignment.py`: repairs `0027` on already-applied
+  databases — `user_id` becomes `BigInteger` on `weekly_summary_deliveries` and
+  `wrapped_deliveries` (an `Integer` column rejected real Telegram IDs above 2**31), and
+  `weekly_summary_deliveries.last_error` is added for failed prompt attempts.
+- New tests: `tests/test_calendar.py`, `tests/test_weekly_scheduler.py`,
+  `tests/test_weekly_deliveries_db.py`, `tests/test_insights_handlers.py`.
 
 ### Changed
 - `docs/ROADMAP.md`: I-01, I-02, I-04–I-11 moved from «ایده» to «برنامه‌ریزی‌شده»;
@@ -22,8 +31,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - L-01: `GET /api/v1/me/export` referenced non-existent model attributes and would crash;
   corrected to real columns (ReadingLog.day, Reminder fields, StreakFreeze.day/kind,
   Badge.code/awarded_day, MesbakEntry day/slot/daily_goal, PageLog.user_book_id/pages_read).
+- L-01 residual: the export still crashed on `PageLog.user_id` and `ReadingLog.id` (neither
+  attribute exists). The page-log query now joins `user_books` and the reading-log row writes
+  `ReadingLog.user_id`; the CSV header for that section is `user_id,day,created_at`.
 - L-01 hardening: neutralize CSV formula injection for the user-controlled `username` field
   (`csv_safe` prefix) in the export; covered by the DB-gated test.
+- `services/calendar.py::to_jalali` returned invalid Jalali dates (for example
+  `(1403, 11, 69)`) because of its `day <= 79` branch. It now uses the algorithm verified
+  against the Wikipedia Solar Hijri table, is the single implementation shared with the
+  weekly-card renderer, and `jalali_year_start` searches a wider window and raises instead of
+  silently returning a wrong date.
+- Weekly prompt targeting: the "week that just ended" was derived from the UTC date, so a user
+  at UTC+10…UTC+14 (Friday 19:00–24:00 UTC) was pointed at the week before last.
+  `scheduler.weekly_prompt_week_start()` now maps every instant of the prompt window to the
+  local Saturday it belongs to.
+- Weekly prompt delivery: bounded to three attempts with `next_attempt_at` backoff, gated on
+  the UTC window that can cover any timezone, filtered by `broadcast_unavailable` and
+  `weekly_summary_opt_out`, committed per user so a restart cannot double-send, and failures
+  are logged with `log.exception` while the user sees a generic Persian message.
+- Weekly prompt validation: `insights:weekly:<date>` now rejects non-Saturdays, future weeks,
+  dates older than 365 days and malformed input with `texts.insights_invalid_week()` instead
+  of rendering an arbitrary date.
 
 ### Docs
 - Reconciled roadmap/audit statuses against actual code (see STABILIZATION_REPORT.md).
@@ -35,11 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 - Added DB-gated `test_export_my_data_streams_csv_with_real_columns` and a schema test for
-  `/api/v1/me/export` in `tests/test_account_api.py` (L-01). Not runnable here (no runtime/DB);
-  runs in CI.
+  `/api/v1/me/export` in `tests/test_account_api.py` (L-01); it runs when `TEST_DATABASE_URL`
+  points at a disposable PostgreSQL and now passes.
+- `tests/conftest.py` owns the single shared `bot_dispatcher` fixture: `get_router()` can only
+  run once per session because the module routers are singletons, so `test_books_flow` and
+  `test_insights_handlers` share it.
 
 ### Migration
-- (none — Phase D migration 0027 is gated on owner approval)
+- `0027_reading_insights_v2` merged with PR #25; `0028` added here to align it with the
+  SQLAlchemy models without editing an applied revision.
 
 ---
-Branch for this cycle: `feat/stabilization-and-insights-2026-11` (created from `main` @ `4cfd622`).
+Branch for this cycle: `fix/insights-stabilization` (created from `main` @ `b812c7a`, the merge
+of PR #25 `feat/stabilization-and-insights-2026-11`).
