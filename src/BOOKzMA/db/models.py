@@ -694,3 +694,117 @@ class InsightUsageDay(Base):
     delivered: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     failed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     prompts_sent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class ReadingPrivacySettings(Base):
+    """Opt-in social-reading privacy settings; private defaults are enforced by queries."""
+
+    __tablename__ = "reading_privacy_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "profile_visibility IN ('private', 'readers')",
+            name="ck_reading_privacy_profile_visibility",
+        ),
+        CheckConstraint(
+            "show_current_books IN ('none', 'titles')", name="ck_reading_privacy_current_books"
+        ),
+        CheckConstraint(
+            "show_finished_books IN ('none', 'titles')", name="ck_reading_privacy_finished_books"
+        ),
+        CheckConstraint(
+            "show_progress IN ('none', 'approximate', 'exact')", name="ck_reading_privacy_progress"
+        ),
+        CheckConstraint(
+            "show_activity IN ('none', 'today', 'week')", name="ck_reading_privacy_activity"
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    discoverable: Mapped[bool] = mapped_column(default=False, server_default="false")
+    profile_visibility: Mapped[str] = mapped_column(
+        String(16), default="private", server_default="private"
+    )
+    show_current_books: Mapped[str] = mapped_column(
+        String(16), default="none", server_default="none"
+    )
+    show_finished_books: Mapped[str] = mapped_column(
+        String(16), default="none", server_default="none"
+    )
+    show_progress: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    show_activity: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ReadingNote(Base):
+    """Page-level reading experience, separate from the existing private book note."""
+
+    __tablename__ = "reading_notes"
+    __table_args__ = (
+        CheckConstraint("visibility IN ('private', 'readers')", name="ck_reading_note_visibility"),
+        CheckConstraint("status IN ('active', 'hidden', 'removed')", name="ck_reading_note_status"),
+        CheckConstraint(
+            "page_number IS NULL OR page_number BETWEEN 1 AND 100000", name="ck_reading_note_page"
+        ),
+        CheckConstraint("char_length(text) BETWEEN 1 AND 1500", name="ck_reading_note_text"),
+        Index("ix_reading_notes_book_status_created", "user_book_id", "status", "created_at"),
+        Index("ix_reading_notes_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    user_book_id: Mapped[int] = mapped_column(ForeignKey("user_books.id", ondelete="CASCADE"))
+    page_number: Mapped[int | None] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    visibility: Mapped[str] = mapped_column(String(16), default="private", server_default="private")
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SocialBlock(Base):
+    """Directed social block for profiles and reading notes."""
+
+    __tablename__ = "social_blocks"
+    __table_args__ = (
+        CheckConstraint("blocker_id <> blocked_id", name="ck_social_block_distinct"),
+        UniqueConstraint("blocker_id", "blocked_id", name="uq_social_block_pair"),
+        Index("ix_social_blocks_blocked", "blocked_id"),
+    )
+
+    blocker_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    blocked_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SocialReport(Base):
+    """Moderation report without storing reported note text or profile data."""
+
+    __tablename__ = "social_reports"
+    __table_args__ = (
+        CheckConstraint("target_type IN ('profile', 'note')", name="ck_social_report_target"),
+        CheckConstraint(
+            "status IN ('open', 'reviewed', 'dismissed')", name="ck_social_report_status"
+        ),
+        Index("ix_social_reports_status_created", "status", "created_at"),
+        UniqueConstraint("reporter_id", "target_type", "target_id", name="uq_social_report_target"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reporter_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    target_type: Mapped[str] = mapped_column(String(16))
+    target_id: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[int | None] = mapped_column(BigInteger)
