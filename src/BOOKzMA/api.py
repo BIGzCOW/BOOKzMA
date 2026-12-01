@@ -33,7 +33,15 @@ from BOOKzMA.services.streak_freezes import on_read
 from BOOKzMA.services.meilisearch import MeilisearchClient
 from BOOKzMA.utils import local_today
 from BOOKzMA.logging_config import setup_logging
-from BOOKzMA.db.models import ReadingLog, Reminder, StreakFreeze, Badge, MesbakEntry, PageLog
+from BOOKzMA.db.models import (
+    ReadingLog,
+    Reminder,
+    StreakFreeze,
+    Badge,
+    MesbakEntry,
+    PageLog,
+    UserBook,
+)
 
 log = logging.getLogger(__name__)
 ACCESS_TOKEN_TTL = timedelta(hours=1)
@@ -437,7 +445,10 @@ def create_app(
             .order_by(MesbakEntry.created_at)
         )
         pagelog_data = await session.execute(
-            select(PageLog).where(PageLog.user_id == user.id).order_by(PageLog.created_at)
+            select(PageLog)
+            .join(UserBook, PageLog.user_book_id == UserBook.id)
+            .where(UserBook.user_id == user.id)
+            .order_by(PageLog.created_at)
         )
 
         # Create CSV output
@@ -461,10 +472,10 @@ def create_app(
 
         # Readings
         writer.writerow(["# Reading Log"])
-        writer.writerow(["id", "day", "created_at"])
+        writer.writerow(["user_id", "day", "created_at"])
         for r in readings_data.scalars():
             created_at_str = r.created_at.isoformat() if r.created_at else ""
-            writer.writerow([r.id, r.day.isoformat(), created_at_str])
+            writer.writerow([r.user_id, r.day.isoformat(), created_at_str])
         writer.writerow([])
 
         # Reminders
