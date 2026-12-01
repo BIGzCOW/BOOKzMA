@@ -20,6 +20,29 @@ JOIN_FIRST = "اول باید عضو کانال‌ها بشی 🙂"
 NOT_JOINED = "هنوز عضو همه کانال‌ها نیستی 🙂"
 JOINED = "عضویتت تایید شد ✅"
 
+# --- New label system (action-first, max 20 chars, Persian-first) ---
+# Per plan §6: all user-facing labels stored here as single source of truth
+# Rules: verb+noun format, ≤20 chars incl emoji, no English developer terms, RTL
+
+LOG_READING = "ثبت مطالعه"  # 📖
+LIBRARY = "کتاب‌های من"  # 📚
+SEARCH = "پیدا کردن کتاب"  # 🔎
+INSIGHTS = "بینش‌ها"  # 📊
+HOME_LABEL = "خانه"  # 🏠
+BACK_LABEL = "بازگشت"  # 🔙
+SETTINGS = "تنظیمات"  # ⚙️
+BUDDY_INVITE = "دعوت رفیق"  # 👥
+REMINDER_SET = "تذکیر تنظیم شد"  # ⏰
+DELETE_LABEL = "حذف"  # ❌
+EDIT_LABEL = "ویرایش"  # ✏️
+SAVE_LABEL = "ذخیره"  # 💾
+CANCEL_LABEL = "انصراف"  # ❌ or ❌ depending context
+MORE_LABEL = "بیشتر"  # •••
+FREEZE_LABEL = "FREEZE"  # 🛡️  # when freeze applicable
+
+# Legacy / existing labels kept for backward compatibility
+# (updated to comply with new length/format rules where needed)
+
 ADD_RESULT = {
     "ok": "یادآور اضافه شد ✅",
     "dup": "این ساعت رو قبلاً گذاشتی 🙂",
@@ -43,7 +66,9 @@ BOOK_PAGES_DUPLICATE = "این پیام قبلاً ثبت شده و دوباره
 BOOK_STREAK_ALREADY_RECORDED = "مطالعهٔ امروزت قبلاً برای استریک ثبت شده بود."
 BOOK_ARCHIVED = "کتاب آرشیو شد و سابقه‌اش محفوظ موند."
 BOOK_RESTORED = "کتاب به کتابخانه برگشت."
-BOOK_PRIVATE_ONLY = "برای حفظ حریم خصوصی، کتابخانه رو در گفت‌وگوی خصوصی با ربات باز کن."
+BOOK_PRIVATE_ONLY = (
+    "برای حفظ حریم خصوصی، کتابخانه و جست‌وجوی کتاب رو در گفت‌وگوی خصوصی با ربات باز کن."
+)
 CATALOG_ASK_QUERY = "اسم کتاب یا بخشی از توضیحش رو بفرست تا در کتاب‌های کانال بگردم."
 CATALOG_BAD_QUERY = "عبارت جست‌وجو معتبر نیست؛ دست‌کم دو حرف بفرست."
 CATALOG_NOT_CONFIGURED = "جست‌وجوی کتاب‌های کانال فعلاً در دسترس نیست."
@@ -162,17 +187,17 @@ def admin_backup_hint() -> str:
 
 
 ONBOARDING_WELCOME = (
-    "سلام! 👋 خوش اومدی\n\n"
-    "اینجا جاییه که عادت کتاب‌خوندن رو باهم می‌سازیم: هر روز که بخونی ثبتش می‌کنیم، "
-    "استریک‌ت بالا می‌ره و یادآور هم یادت نمی‌ذاره.\n\n"
-    "برای شروع، اولین یادآور روزانه‌ات رو انتخاب کن؛ اگر هم فقط بخش مسباک رو می‌خوای، "
-    "گزینهٔ پایین رو بزن:"
+    "سلام! 👋 به BOOKzMA خوش اومدی.\n\n"
+    "۱. روزی که خوندی، با یک دکمه ثبت کن.\n"
+    "۲. پیشرفت و استریکت رو ببین.\n"
+    "۳. می‌خوای کتاب جدید پیدا کنی؟ «پیدا کردن کتاب» رو بزن.\n\n"
+    "برای شروع، اولین یادآور رو انتخاب کن یا رد کن:"
 )
-MAIN_MENU_HINT = "از منوی پایین بخش موردنظرت رو انتخاب کن."
+MAIN_MENU_HINT = "از پایین، کار موردنظرت رو انتخاب کن."
 MORE_MENU = "از اینجا به خلاصه، لیدربورد و راه‌های ارتباطی می‌رسی."
 PROFILE_SETTINGS_MENU = "تنظیمات پروفایل و برنامهٔ روزانه‌ات رو از اینجا مدیریت کن."
 ONBOARDING_DONE = "یادآورت فعاله ⏰ حالا هر روز سر وقت بهت یادآوری می‌کنم."
-ONBOARDING_SKIPPED = "باشه! هر وقت خواستی از منوی «⏰ یادآورها» بذار 🙂"
+ONBOARDING_SKIPPED = "باشه! هر وقت خواستی از «پروفایل» و «تنظیمات» یادآور بذار ⏰"
 WELCOME_BACK = "چه خوب که برگشتی! 👋\nهر چقدر هم غیبت شد، مهم نیست؛ از همین امروز دوباره شروع کنیم."
 COMEBACK_BROKEN = (
     "😌 استریک {days} روزه‌ات تموم شد؛ اتفاق می‌افده. ولی از دست نرفته:\n"
@@ -187,7 +212,7 @@ BUDDY_INTRO = (
     "🤝 <b>رفیق مطالعه</b>\n\n"
     "می‌تونی دوست خودت رو دعوت کنی یا برای پیدا کردن رفیق ناشناس وارد صف بشی.\n"
     "با هم به همدیگه تلنگر ملایم می‌زنید که امروز بخونید.\n\n"
-    "• فقط نام نمایشی‌ات برای رفیقت دیده می‌شه\n"
+    "• رفیقت نام نمایشی، وضعیت مطالعهٔ امروز و استریکت رو می‌بینه\n"
     "• هر وقت بخوای می‌تونی هم‌یاری رو تمام کنی\n"
     "• تلنگر حداکثر روزی یک‌باره\n\n"
     "آماده‌ای؟"
@@ -230,9 +255,11 @@ BUDDY_ENDED = "هم‌یاری تمام شد. بدون دلخوری؛ هر وق�
 
 def buddy_screen(name: str, streak: int, read_today: bool) -> str:
     if read_today:
-        status = "✅ امروزش رو ثبت کرده"
+        status = "✅ امروز ثبت کرده؛ برای ادامه، کتابت را انتخاب کن."
+    elif streak:
+        status = f"⏳ ثبت امروز باقی مانده؛ استریکت {fa(streak)} روزه است."
     else:
-        status = "⏳ هنوز امروز نخونده"
+        status = "⏳ هنوز امروز نخونده؛ اولین ثبت را همین حالا انجام بده."
     return (
         f"🤝 <b>رفیقت: {name}</b>\n\n"
         f"🔥 استریک: {fa(streak)} روز\n"
@@ -288,6 +315,7 @@ def home(
     freeze_balance: int,
     mesbak_streak: int | None = None,
     mesbak_freeze_balance: int = 0,
+    reading_books: tuple[tuple[str, int, int], ...] | None = None,
 ) -> str:
     if streak:
         streak_line = f"🔥 <b>{fa(streak)}</b> روز پشت‌سرهم"
@@ -295,14 +323,14 @@ def home(
         streak_line = "🔥 هنوز استریکی نداری"
 
     if read_today:
-        status = "✅ مطالعه‌ی امروزت ثبت شده، آفرین!"
+        status = "✅ امروز ثبت کرده؛ برای ادامه، کتابت را انتخاب کن."
     elif streak:
-        status = f"⏳ برای اینکه استریک {fa(streak)} روزه‌ات نسوزه، امروز هم بخون."
+        status = f"⏳ ثبت امروز باقی مانده؛ استریکت {fa(streak)} روزه است."
     else:
-        status = "⏳ امروز هنوز نخوندی. همین الان یه استریک جدید شروع کن!"
+        status = "⏳ امروز هنوز نخوندی؛ اولین ثبت را همین حالا انجام بده."
 
     result = (
-        "📚 <b>کتابخانه مرجع</b>\n\n"
+        "🏠 <b>خانه</b>\n\n"
         f"{streak_line}\n"
         f"🏆 رکورد: {fa(best)} روز\n\n"
         f"🛡️ فریز استریک: {fa(freeze_balance)} از {fa(MAX_STREAK_FREEZES)}\n\n"
@@ -310,6 +338,17 @@ def home(
         f"{strip}\n\n"
         f"{status}"
     )
+    if reading_books is not None:
+        if reading_books:
+            result += "\n\n📖 <b>کتاب‌های در حال خواندن</b>"
+            result += "\n" + "\n".join(
+                f"• {escape(title[:56])}: {fa(pages)} از {fa(total)} صفحه"
+                for title, pages, total in reading_books[:3]
+            )
+            if len(reading_books) > 3:
+                result += "\nبرای دیدن بقیه، کتاب‌های من رو باز کن."
+        else:
+            result += "\n\nبرای ثبت پیشرفت، از «کتاب‌های من» یک کتاب را شروع کن."
     if mesbak_streak is not None:
         result += (
             f"\n\n🪥 استریک مسباک: {fa(mesbak_streak)} روز"
@@ -364,8 +403,39 @@ def bookshelf(
     return "\n".join(lines)
 
 
-def catalog_results(query: str, first: int, last: int) -> str:
-    return f"🔎 نتایج جست‌وجو برای <b>{escape(query)}</b>\nنتیجه‌های {fa(first)} تا {fa(last)}"
+def catalog_results(
+    query: str,
+    first: int,
+    last: int,
+    items: list[tuple[str, str | None, str | None, str | None, int | None]] | None = None,
+) -> str:
+    lines = [
+        f"🔎 نتایج جست‌وجو برای <b>{escape(query)}</b>",
+        f"نتیجه‌های {fa(first)} تا {fa(last)} · برای جزئیات، عنوان را انتخاب کن.",
+    ]
+    for index, (file_name, caption, _media_type, mime_type, file_size) in enumerate(
+        items or [], first
+    ):
+        clean_name = strip_channel_handles(file_name or "فایل بدون نام")
+        title = clean_name[:96].rstrip()
+        if len(clean_name) > 96:
+            title += "…"
+        details = []
+        mime_label = _format_mime_label(mime_type)
+        if mime_label:
+            details.append(mime_label)
+        size_label = _format_file_size(file_size)
+        if size_label:
+            details.append(size_label)
+        detail_line = f" · {' · '.join(details)}" if details else ""
+        preview = " ".join(strip_channel_handles(caption).split()) if caption else ""
+        preview_line = f"\n  {escape(preview[:96])}" if preview else ""
+        if preview and len(preview) > 96:
+            preview_line = f"\n  {escape(preview[:96])}…"
+        lines.append(
+            f"<b>{fa(index)}. {escape(title or 'فایل بدون نام')}</b>{detail_line}{preview_line}"
+        )
+    return "\n\n".join(lines)
 
 
 def book_added(title: str, total_pages: int) -> str:
@@ -611,7 +681,7 @@ def insights_menu(displayed_streak: int, longest_streak: int, freeze_balance: in
         f"🔥 استریک فعلی: {fa(displayed_streak)} روز\n"
         f"🏆 بهترین استریک: {fa(longest_streak)} روز\n"
         f"🛡️ فریزهای موجود: {fa(freeze_balance)}\n\n"
-        "یکی از کارت‌های زیر رو انتخاب کن تا به‌صورت عکس برات بسازم:"
+        "کارت این هفته رو به‌صورت عکس ببین یا ارسال خودکارش رو تنظیم کن."
     )
 
 
@@ -670,7 +740,63 @@ SUPPORT_TICKET_MISSING = "این تیکت پیدا نشد یا بسته شده."
 SUPPORT_USER_BLOCKED = "امکان ارسال پیام به پشتیبانی برای حسابت غیرفعال شده."
 SUPPORT_BLOCKED = "کاربر از پشتیبانی مسدود شد."
 SUPPORT_UNBLOCKED = "مسدودی کاربر برداشته شد."
-SUPPORT_ADMIN_TICKET = "✉️ تیکت #{ticket_id} از <b>{name}</b>\nشناسه کاربر: <code>{user_id}</code>"
+
+
+SUPPORT_CATEGORIES = {
+    "bug": "🐛 گزارش باگ",
+    "idea": "💡 ایده یا پیشنهاد",
+    "question": "❓ سوال",
+    "feedback": "📝 بازخورد",
+    "other": "🔶 دیگر",
+}
+
+
+SUPPORT_ASK_CATEGORY = "دستهٔ تیکت را انتخاب کن تا به تیم مربوطه برسد:"
+SUPPORT_TICKET_OPENED = (
+    "تیکت جدید #{ticket_id} · {category}\n"
+    "پیام‌ها به همین تیکت می‌رسند؛ برای درخواست جدا، دوباره از منوی پشتیبانی شروع کن."
+)
+SUPPORT_TICKET_CLOSED = "تیکت #{ticket_id} بسته شد."
+SUPPORT_TICKET_CLOSED_NOTICE = (
+    "تیکت #{ticket_id} · {category} بسته شد. اگر هنوز نیاز به پیگیری داری، می‌توانی آن را باز کنی."
+)
+SUPPORT_TICKET_RESOLVED_NOTICE = (
+    "تیکت #{ticket_id} · {category} به‌دلیل بی‌فعالیتی حل‌شده شد. اگر هنوز پیگیری لازم است، بازش کن."
+)
+SUPPORT_TICKET_REOPENED = "تیکت #{ticket_id} دوباره باز شد؛ می‌توانی پیام بفرستی."
+SUPPORT_TICKET_ALREADY_CLOSED = "این تیکت قبلاً بسته شده."
+SUPPORT_TICKET_ALREADY_OPEN = "این تیکت از قبل باز است."
+SUPPORT_TICKET_NOT_OPEN = "برای ادامه، اول تیکت را باز کن."
+SUPPORT_ADMIN_TICKETS = (
+    "🎫 صف {filter_label} · باز {open_count} · حل‌شده {resolved_count} · بسته {closed_count}\n"
+    "صفحهٔ {page} از {page_count}"
+)
+SUPPORT_ADMIN_TICKETS_EMPTY = "در این وضعیت تیکتی نیست."
+SUPPORT_ADMIN_TICKET_DETAIL = (
+    "تیکت #{ticket_id} · {category}\nکاربر <b>{name}</b>{username}\n"
+    "شناسه تلگرام: <code>{user_id}</code> · وضعیت: {status}"
+)
+SUPPORT_ADMIN_HISTORY = (
+    "🧾 تاریخچهٔ تیکت #{ticket_id} · پیام‌های {start} تا {end} از {total}\n"
+    "صفحهٔ {page} از {page_count}"
+)
+SUPPORT_ADMIN_HISTORY_EMPTY = (
+    "پیامی برای نمایش نیست؛ پیام‌های قبل از فعال‌شدن تاریخچه قابل‌بازیابی نیستند."
+)
+SUPPORT_HISTORY_USER_HEADER = "👤 پیام کاربر · تیکت #{ticket_id}"
+SUPPORT_HISTORY_ADMIN_HEADER = "↩️ پاسخ پشتیبانی · تیکت #{ticket_id}"
+SUPPORT_HISTORY_UNAVAILABLE = "پیام اصلی در تلگرام دیگر در دسترس نیست."
+SUPPORT_CLOSE_CONFIRM = "آیا مایل به بستن تیکت #{ticket_id} هستی؟"
+SUPPORT_REOPEN_CONFIRM = "آیا مایل به باز کردن تیکت #{ticket_id} هستی؟"
+SUPPORT_CLOSE_COMMENT_PROMPT = (
+    "اگر می‌خواهی، کامنت پایانی را بفرست تا همراه بسته‌شدن برای کاربر ارسال شود."
+)
+SUPPORT_CLOSE_COMMENT_SENT = "کامنت پایانی ارسال و تیکت بسته شد."
+SUPPORT_CLOSE_CANCELLED = "بستن تیکت #{ticket_id} لغو شد؛ تیکت همچنان باز است."
+SUPPORT_ADMIN_TICKET = (
+    "✉️ تیکت #{ticket_id} · {category}\nاز <b>{name}</b>{username}\n"
+    "شناسه تلگرام: <code>{user_id}</code>"
+)
 
 FREEZE_GIFT_SELECT = "فریز موردنظر برای هدیه را انتخاب کن:"
 FREEZE_GIFT_ASK_AMOUNT = "تعداد فریز موردنظر برای هر کاربر را بفرست؛ عددی بین ۱ تا ۱۰۰۰."
@@ -725,24 +851,19 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"👤 ثبت‌شده: {fa(stats['users'])}",
         f"🚀 شروع‌کننده: {fa(stats['starters'])}",
         f"🎓 آنبردینگ کامل: {fa(stats['onboarded'])}",
-        f"🆕 شروع ۷/۳۰ روزه: {fa(stats['starts_7d'])} / "
-        f"{fa(stats['starts_30d'])}",
+        f"🆕 شروع ۷/۳۰ روزه: {fa(stats['starts_7d'])} / {fa(stats['starts_30d'])}",
         f"⚪ غیرفعال ۳۰ روزه: {fa(stats['inactive_30d'])}",
         "",
         "━━━ <b>فعالیت</b> ━━━",
-        f"🟢 روزانه/هفتگی/ماهانه: {fa(stats['dau'])} / "
-        f"{fa(stats['wau'])} / {fa(stats['mau'])}",
-        f"📚 مطالعه‌کننده ۷/۳۰ روزه: {fa(stats['readers_7d'])} / "
-        f"{fa(stats['readers_30d'])}",
+        f"🟢 روزانه/هفتگی/ماهانه: {fa(stats['dau'])} / {fa(stats['wau'])} / {fa(stats['mau'])}",
+        f"📚 مطالعه‌کننده ۷/۳۰ روزه: {fa(stats['readers_7d'])} / {fa(stats['readers_30d'])}",
         f"📖 روز ثبت مطالعه ۷/۳۰ روزه: {fa(stats['reading_days_7d'])} / "
         f"{fa(stats['reading_days_30d'])}",
-        f"📄 نشست/صفحه مطالعه ۷ روزه: {fa(stats['page_sessions_7d'])} / "
-        f"{fa(stats['pages_7d'])}",
+        f"📄 نشست/صفحه مطالعه ۷ روزه: {fa(stats['page_sessions_7d'])} / {fa(stats['pages_7d'])}",
         f"📑 تنظیم تعداد صفحات ۷ روزه: {fa(stats['page_counts_set_7d'])}",
         "",
         "━━━ <b>کتابخانه</b> ━━━",
-        f"📚 فعال/تمام‌شده: {fa(stats['active_books'])} / "
-        f"{fa(stats['finished_books'])}",
+        f"📚 فعال/تمام‌شده: {fa(stats['active_books'])} / {fa(stats['finished_books'])}",
         f"🗄 آرشیوشده: {fa(stats['archived_books'])}",
         f"➕ افزوده ۷ روزه: {fa(stats['books_added_7d'])}",
         f"🗃 آرشیو/بازگردانی ۷ روزه: {fa(stats['books_archived_7d'])} / "
@@ -778,20 +899,17 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"🔁 بازگشت D1/D7/D30: {fa(stats['retention_d1'])}% / "
         f"{fa(stats['retention_d7'])}% / {fa(stats['retention_d30'])}%",
         f"🔥 دارای استریک: {fa(stats['users_with_streak'])}",
-        f"🏆 جاری/رکورد: {fa(stats['max_current_streak'])} / "
-        f"{fa(stats['max_record_streak'])} روز",
+        f"🏆 جاری/رکورد: {fa(stats['max_current_streak'])} / {fa(stats['max_record_streak'])} روز",
         f"⏰ یادآورها: {fa(stats['reminders'])}",
         f"⚠️ هشدار «استریک در خطر» ۷ روزه: {fa(stats['streak_alerts_7d'])}",
         f"🔁 کاربران با پاداش comeback: {fa(stats['comeback_users'])}",
         "",
         "━━━ <b>مسباک</b> ━━━",
         f"🪥 عضو فعال: {fa(stats['mesbak_members'])}",
-        f"📊 فعال ۷/۳۰ روزه: {fa(stats['mesbak_active_7d'])} / "
-        f"{fa(stats['mesbak_active_30d'])}",
+        f"📊 فعال ۷/۳۰ روزه: {fa(stats['mesbak_active_7d'])} / {fa(stats['mesbak_active_30d'])}",
         f"✅ تکمیل هدف ۷روزه: {fa(stats['mesbak_completed_days_7d'])} روز "
         f"({fa(stats['mesbak_completion_rate_7d'])}%)",
-        f"🛡️ فریز مطالعه/مسباک: {fa(stats['freezes_used'])} / "
-        f"{fa(stats['mesbak_freezes_used'])}",
+        f"🛡️ فریز مطالعه/مسباک: {fa(stats['freezes_used'])} / {fa(stats['mesbak_freezes_used'])}",
         "",
         "━━━ <b>رفیق و نشان</b> ━━━",
         f"🤝 جفت‌های رفیق مطالعه: {fa(stats['buddy_pairs_active'])} فعال / "
@@ -799,10 +917,8 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"🤝 جفت‌های مسباک: {fa(stats['mesbak_buddy_pairs'])} فعال "
         f"(ناشناس: {fa(stats['mesbak_random_pairs'])})",
         f"⏳ منتظر در صف رفیق مسباک: {fa(stats['mesbak_random_waiting'])}",
-        f"🎖 نشان‌ها: {fa(stats['badges_total'])} اهدا به "
-        f"{fa(stats['badge_holders'])} نفر",
-        f"🗑 حساب حذف‌شده: {fa(stats['accounts_deleted'])} / ۷ روز اخیر: "
-        f"{fa(stats['deletions_7d'])}",
+        f"🎖 نشان‌ها: {fa(stats['badges_total'])} اهدا به {fa(stats['badge_holders'])} نفر",
+        f"🗑 حساب حذف‌شده: {fa(stats['accounts_deleted'])} / ۷ روز اخیر: {fa(stats['deletions_7d'])}",
         "",
         "━━━ <b>فعالیت ۷ روز اخیر</b> ━━━",
     ]
@@ -1036,3 +1152,28 @@ mesbak_BUDDY_ALREADY = "شما از قبل رفیق مسباک هم هستین."
 mesbak_BUDDY_INACTIVE = "برای پذیرش دعوت، هر دو نفر باید عضو فعال بخش مسباک باشید."
 mesbak_BUDDY_UNAVAILABLE = "این دعوت معتبر نیست، منقضی شده یا قبلاً استفاده شده."
 mesbak_BUDDY_SELF = "نمی‌تونی دعوت خودت رو بپذیری."
+
+SOCIAL_PROFILE_MENU = "تنظیمات هم‌خوانی: پیش‌فرض همه‌چیز خصوصی است."
+SOCIAL_DISCOVERY_OFF = "هم‌خوانی خاموش است؛ هیچ‌کس نمی‌تواند این حساب را در کشف کتاب مشترک ببیند."
+SOCIAL_DISCOVERY_ON = "هم‌خوانی روشن است؛ فقط اطلاعاتی که در تنظیمات اجازه داده‌ای نمایش می‌یابد."
+SOCIAL_NO_READERS = "فعلاً هم‌خوانی برای این کتاب پیدا نشد."
+SOCIAL_ASK_NOTE = (
+    "یادداشت اجتماعی را بنویس (حداکثر ۱۵۰۰ نویسه). "
+    "برای spoiler می‌توانی ابتدای پیام بنویسی: ۱۴۲|متن یادداشت"
+)
+SOCIAL_NOTE_SAVED = "یادداشت اجتماعی ذخیره شد."
+SOCIAL_REPORT_SAVED = "گزارش ثبت شد؛ به بررسی محتوا رسیدگی می‌شود."
+SOCIAL_BLOCKED = "کاربر مسدود شد و در کشف هم‌خوان دیده نمی‌شود."
+
+
+def social_readers(title: str, readers: list[str]) -> str:
+    body = [f"👥 هم‌خوان‌های «{escape(title)}»"]
+    body.extend(readers)
+    return "\n".join(body)
+
+
+def social_reader_name(name: str | None, pages_read: int, today: bool) -> str:
+    display = escape((name or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
+    activity = "امروز خوانده" if today else "این هفته فعال بوده"
+    progress = f" — {pages_read} صفحه" if pages_read else ""
+    return f"📖 {display}\n{activity}{progress}"

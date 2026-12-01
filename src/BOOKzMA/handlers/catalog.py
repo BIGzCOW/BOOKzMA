@@ -37,6 +37,7 @@ CATALOG_INLINE_PAGE_SIZE = 20
 CATALOG_MESSAGE_RE = re.compile(r"catalog:(open|add|download):(\d{1,20})")
 CATALOG_PAGE_RE = re.compile(r"catalog:p:(\d{1,6})")
 MAX_CATALOG_OFFSET = 9_999
+CATALOG_SEARCH_LABELS = {f"🔎 {texts.SEARCH}", "🔎 پیدا کردن کتاب", "پیدا کردن کتاب"}
 
 
 class SearchCatalog(StatesGroup):
@@ -54,6 +55,11 @@ SEARCH_FORM_STATES = frozenset(state.state for state in SearchCatalog.__all_stat
 )
 async def on_group_catalog_callback(callback: CallbackQuery) -> None:
     await callback.answer(texts.BOOK_PRIVATE_ONLY, show_alert=True)
+
+
+@router.message(F.chat.type != "private", F.text.in_(CATALOG_SEARCH_LABELS))
+async def on_group_catalog_search(message: Message) -> None:
+    await message.answer(texts.BOOK_PRIVATE_ONLY)
 
 
 def _catalog_message_id(data: str | None, action: str) -> int | None:
@@ -114,9 +120,19 @@ async def _search_page(
             metrics["empty_searches"] = 1
         await _record_catalog_usage(session, **metrics)
         return
+    result_items = [
+        (
+            hit.file_name or "فایل بدون نام",
+            hit.caption_preview,
+            hit.media_type,
+            hit.mime_type,
+            hit.file_size,
+        )
+        for hit in hits
+    ]
     await show(
         event,
-        texts.catalog_results(query, offset + 1, offset + len(hits)),
+        texts.catalog_results(query, offset + 1, offset + len(hits), result_items),
         keyboards.catalog_results_kb(
             [(hit.message_id, hit.file_name or "فایل بدون نام") for hit in hits],
             offset=offset,
@@ -145,6 +161,22 @@ async def on_catalog_search(
     await state.set_state(SearchCatalog.waiting_for_query)
     await callback.answer()
     await show(callback, texts.CATALOG_ASK_QUERY, keyboards.catalog_search_cancel_kb())
+
+
+@private_router.message(F.text.in_(CATALOG_SEARCH_LABELS))
+async def on_catalog_search_menu(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    catalog_search: MeilisearchClient | None = None,
+) -> None:
+    await state.clear()
+    await session.commit()
+    if catalog_search is None:
+        await message.answer(texts.CATALOG_NOT_CONFIGURED)
+        return
+    await state.set_state(SearchCatalog.waiting_for_query)
+    await message.answer(texts.CATALOG_ASK_QUERY, reply_markup=keyboards.catalog_search_cancel_kb())
 
 
 @private_router.message(SearchCatalog.waiting_for_query, F.text, flags={"book_form_input": True})

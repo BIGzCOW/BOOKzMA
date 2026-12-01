@@ -7,14 +7,18 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
-from aiogram.types import BotCommand, BotCommandScopeChat
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    MenuButtonCommands,
+)
 
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers import get_router
 from BOOKzMA.middlewares.db import DbSessionMiddleware
 from BOOKzMA.middlewares.membership import MembershipMiddleware
 from BOOKzMA.middlewares.rate_limit import RateLimitMiddleware
-from BOOKzMA.services.scheduler import reminder_loop, weekly_summary_loop
+from BOOKzMA.services.scheduler import reminder_loop, weekly_summary_loop, auto_close_loop
 from BOOKzMA.services.mesbak_scheduler import mesbak_reminder_loop
 from BOOKzMA.services.broadcast import broadcast_loop
 from BOOKzMA.services.risk_alert import risk_alert_loop
@@ -27,7 +31,10 @@ log = logging.getLogger(__name__)
 COMMANDS = [
     BotCommand(command="start", description="منوی اصلی و استریک"),
 ]
-ADMIN_COMMANDS = [*COMMANDS, BotCommand(command="admin", description="مدیریت ربات")]
+ADMIN_COMMANDS = [
+    *COMMANDS,
+    BotCommand(command="admin", description="مدیریت ربات"),
+]
 
 
 async def start_bot(
@@ -66,9 +73,17 @@ async def start_bot(
     reminders_task = asyncio.create_task(reminder_loop(bot, session_pool))
     weekly_task = asyncio.create_task(weekly_summary_loop(bot, session_pool))
     mesbak_task = asyncio.create_task(mesbak_reminder_loop(bot, session_pool))
+    auto_close_task = asyncio.create_task(auto_close_loop(bot, session_pool))
     broadcast_task = asyncio.create_task(broadcast_loop(bot, session_pool))
     risk_alert_task = asyncio.create_task(risk_alert_loop(bot, session_pool))
-    tasks = [reminders_task, weekly_task, mesbak_task, broadcast_task, risk_alert_task]
+    tasks = [
+        reminders_task,
+        weekly_task,
+        mesbak_task,
+        auto_close_task,
+        broadcast_task,
+        risk_alert_task,
+    ]
     catalog_path = settings.channel_catalog_db_path
     if catalog_path is not None:
         if catalog_path.is_file():
@@ -89,6 +104,7 @@ async def start_bot(
         await bot.set_my_commands(COMMANDS)
         for admin_id in settings.admin_ids:
             await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=admin_id))
+        await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
     except TelegramAPIError as exc:
         log.warning("set_my_commands failed (%s), continuing", type(exc).__name__)
     polling_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))

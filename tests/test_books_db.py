@@ -32,6 +32,46 @@ def _user_id() -> int:
     return 4_500_000_000_000_000_000 + random.randrange(1_000_000_000)
 
 
+def test_support_message_reference_persists_and_cascades_with_account():
+    async def run_test() -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        pool = async_sessionmaker(engine, expire_on_commit=False)
+        user_id = _user_id()
+        try:
+            async with pool.begin() as session:
+                session.add(User(id=user_id))
+            async with pool.begin() as session:
+                ticket = SupportTicket(user_id=user_id, category="bug")
+                session.add(ticket)
+                await session.flush()
+                event = SupportEvent(
+                    ticket_id=ticket.id,
+                    actor_id=user_id,
+                    kind="user_message",
+                    source_message_id=12345,
+                )
+                session.add(event)
+                await session.flush()
+                event_id = event.id
+
+            async with pool() as session:
+                event = await session.get(SupportEvent, event_id)
+                assert event is not None
+                assert event.source_message_id == 12345
+
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+
+            async with pool() as session:
+                assert await session.get(SupportEvent, event_id) is None
+        finally:
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+            await engine.dispose()
+
+    asyncio.run(run_test())
+
+
 def test_multiple_page_logs_same_day_are_idempotent_per_message_and_mark_reading():
     async def run_test() -> None:
         engine = create_async_engine(TEST_DATABASE_URL)
@@ -86,6 +126,53 @@ def test_multiple_page_logs_same_day_are_idempotent_per_message_and_mark_reading
                     )
                     == 1
                 )
+        finally:
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+            await engine.dispose()
+
+    asyncio.run(run_test())
+
+
+def test_started_books_only_returns_books_with_page_history():
+    async def run_test() -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        pool = async_sessionmaker(engine, expire_on_commit=False)
+        user_id = _user_id()
+        catalog_message_id = _user_id()
+        reading_day = date(2026, 10, 29)
+        try:
+            async with pool.begin() as session:
+                session.add(User(id=user_id, timezone="Asia/Tehran"))
+            async with pool.begin() as session:
+                _, started = await books_repo.add(session, user_id, "شروع‌شده", None, 100)
+                _, unstarted = await books_repo.add(session, user_id, "شروع‌نشده", None, 100)
+                session.add(
+                    BookCatalogEntry(
+                        message_id=catalog_message_id,
+                        source_row_id=catalog_message_id,
+                    )
+                )
+                await session.flush()
+                _, planned = await books_repo.add(
+                    session,
+                    user_id,
+                    "برنامه‌ریزی‌شده",
+                    None,
+                    None,
+                    catalog_message_id=catalog_message_id,
+                )
+                assert started is not None and unstarted is not None and planned is not None
+                started_id = started.id
+                unstarted_id = unstarted.id
+                planned_id = planned.id
+            async with pool.begin() as session:
+                await books_repo.log_pages(session, user_id, started_id, reading_day, 12, 201)
+
+            async with pool() as session:
+                results = await books_repo.started_books(session, user_id)
+                assert [(item.book.id, item.pages_read) for item in results] == [(started_id, 12)]
+                assert unstarted_id != planned_id
         finally:
             async with pool.begin() as session:
                 await session.execute(delete(User).where(User.id == user_id))

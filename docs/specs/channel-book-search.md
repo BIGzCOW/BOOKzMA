@@ -13,7 +13,7 @@ B-02 (ارتقای سرچ با Meilisearch در حال پیاده‌سازی؛ F
 - جست‌وجو فقط در کاتالوگ کانال اصلی `BOOKzMA` انجام می‌شود؛ همهٔ نوع‌فایل‌ها مجازند، نه فقط PDF/EPUB.
 - جست‌وجوی ربات، نام فایل و caption را می‌سنجد و تعداد محدودی نتیجه در هر صفحه نشان می‌دهد.
 - شناسه/امضای `BOOKzMA` از متن قابل‌جست‌وجو حذف می‌شود تا باعث تطبیق همهٔ پست‌ها نشود.
-- هر نتیجه نام فایل و در صورت وجود اندازه و نوع فایل را نشان می‌دهد؛ یک snippet کوتاه و پاک‌سازی‌شده از caption هم قابل نمایش است. متن کامل یا `raw_data` نمایش داده نمی‌شود.
+- هر صفحه، نتیجه‌ها را با شمارهٔ فارسی مشترک میان توضیح و دکمه نشان می‌دهد؛ نام فایل، اندازه و نوع فایل (در صورت وجود) و snippet کوتاه و پاک‌سازی‌شدهٔ caption برای مقایسه در همان صفحه دیده می‌شوند. متن کامل یا `raw_data` نمایش داده نمی‌شود.
 - انتخاب نتیجه سه مسیر دارد:
   - «دریافت فایل»: کپی پیام پست اصلی با Telegram `copyMessage`؛ فایل از سرورهای Telegram منتقل می‌شود و برنامه آن را دانلود یا دوباره آپلود نمی‌کند. اگر کپی شکست بخورد و Bot API `file_id` موجود باشد، ارسال مستقیم فایل امتحان می‌شود؛ در غیر این صورت پیام خطا و لینک پست نشان داده می‌شود.
   - «افزودن به کتابخانه»: ساخت `UserBook` در وضعیت `planned` با عنوان استخراج‌شده از نام فایل؛ نویسنده اختیاری و تعداد صفحه خالی است. کتاب تا وقتی کاربر تعداد کل صفحات را وارد نکرده در سقف کتاب‌های در حال مطالعه یا استریک/آمار فعال شمرده نمی‌شود.
@@ -37,7 +37,7 @@ B-02 (ارتقای سرچ با Meilisearch در حال پیاده‌سازی؛ F
 - هیچ فایل یا Telethon `raw_data` در PostgreSQL یا Meilisearch ذخیره نمی‌شود. شناسهٔ `file_id` قدیمی ممکن است فقط برای fallback دریافت خصوصی باقی بماند.
 - PostgreSQL مرجع metadata و نگاشت `user_books.catalog_message_id` است؛ Meilisearch فقط index جست‌وجوی مشتق‌شده با سندهای keyed by `message_id` است. هر document فیلدهای search/display لازم را دارد.
 - SQLite فقط read-only باز می‌شود. هر بار sync شبانه، منبع را از ابتدا در batchهای محدود می‌خواند و با `source_row_id` و fingerprint مقایسه می‌کند؛ تغییرها و حذف‌های قبلی هم شناسایی می‌شوند. هر تغییر PostgreSQL و outbox را در یک transaction ثبت می‌کند. عملیات outbox پس از موفقیت task Meili acknowledge می‌شود و در شکست برای اجرای بعدی می‌ماند.
-- Sync منبع فقط روزی یک بار در ساعت UTC قابل تنظیم و بعد از نیمه‌شب انجام می‌شود؛ هنگام startup sync اجرا نمی‌شود. ساخت اولیه/بازیابی index فرمان مستقل `python -m BOOKzMA.reindex_catalog` است و startup بات را block نمی‌کند. batch reindex برابر ۱۰٬۰۰۰ سند است و taskها تا پایان بررسی می‌شوند.
+- Sync منبع فقط روزی یک بار در ساعت UTC قابل تنظیم و بعد از نیمه‌شب انجام می‌شود؛ هنگام startup sync اجرا نمی‌شود. ساخت اولیه/بازیابی index فرمان مستقل `python -m BOOKzMA.reindex_catalog` است و startup بات را block نمی‌کند؛ این فرمان ابتدا index مشتق‌شده را حذف می‌کند تا orphanهای قدیمی باقی نمانند، سپس index/settings را از نو می‌سازد و منبع را با force reindex همگام می‌کند. batch reindex برابر ۲٬۵۰۰ سند است و taskها تا پایان بررسی می‌شوند.
 - مسیر فایل، username کانال، ساعت sync، URL/index و کلیدها از env می‌آیند؛ SQLite در Docker فقط‌خواندنی mount می‌شود و Meilisearch از volume پایدار استفاده می‌کند. کلید master فقط برای Meilisearch است و به کانتینر bot داده نمی‌شود. بدون فایل SQLite، source sync غیرفعال است؛ سرچ می‌تواند از index موجود Meilisearch کار کند.
 - اطلاعات `UserBook` در صورت انتخاب کاربر طبق چرخهٔ حذف حساب فعلی پاک می‌شود.
 
@@ -80,8 +80,9 @@ B-02 (ارتقای سرچ با Meilisearch در حال پیاده‌سازی؛ F
 - [x] Meilisearch v1.56.1 settings، search/task API و Article search روی instance موقت محلی اعتبارسنجی شدند.
 - [x] مجموعهٔ ۵۱ سناریوی synthetic و مقایسهٔ `frequency`/`last` اجرا شد: هر دو ۵۱/۵۱ در top-10؛ `frequency` با p95 محلی بهتر انتخاب شد. benchmark واقعی پس از دسترسی به SQLite باقی است.
 - [x] Inline فقط Article و لینک پست برمی‌گرداند و router دیگر `channel_post` ingestion ندارد.
-- [ ] تست outbox/reconcile روی PostgreSQL disposable و اجرای reindex با تطبیق شمارش end-to-end انجام شوند؛ در این workspace `TEST_DATABASE_URL` و SQLite واقعی در دسترس نبودند (CI با PostgreSQL اجرا می‌شود).
-- [x] هیچ `raw_data`، تنظیم، شناسهٔ داخلی حساس یا فایل در log پاسخ کاربر چاپ نشود (بررسی گ्रीپ تکمیل شد).
+- [x] تست outbox/reconcile روی PostgreSQL disposable در ۲۰۲۶-۱۲-۰۱ اجرا شد؛ مجموعهٔ تست‌های متمرکز کاتالوگ و Meilisearch با ۸۳ تست پاس شد و migrationهای migration chain تا 0028 نیز روی DB آزمایشی اعمال شدند.
+- [ ] اجرای reindex با تطبیق شمارش end-to-end روی PostgreSQL و corpus واقعی SQLite هنوز باقی است؛ SQLite واقعی در workspace موجود نبود.
+- [x] هیچ `raw_data`، تنظیم، شناسهٔ داخلی حساس یا فایل در log پاسخ کاربر چاپ نشود (بررسی گریپ تکمیل شد).
 - [x] `ruff check . && pytest` اجرا شده و پاس شد (۲۷۸ تست، ۴۳ skipped بدون TEST_DATABASE_URL).
 - [ ] Docker/developer launcher و راهنمای deployment برای مسیر خارجی و mount read-only هماهنگ شدند؛ production تا تأیید مالک لمس نشد.
 - [x] `BOT_GUIDE.md`, `ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/TESTING.md`, `docs/LOCAL_DEV.md`, `docs/SECURITY_PRACTICES.md`, و راهنمای Meilisearch به‌روز شدند.

@@ -149,7 +149,7 @@ async def on_insights_wrapped(callback: CallbackQuery, session: AsyncSession) ->
     await callback.answer(texts.insights_wrapped_coming_soon(), show_alert=True)
 
 
-@router.message(F.text == "📊 بینش مطالعه")
+@router.message(F.text.in_({f"📊 {texts.INSIGHTS}", "📊 بینش مطالعه", "📊 بینش من"}))
 async def on_menu_insights(message: Message, session: AsyncSession) -> None:
     if message.from_user is None:
         return

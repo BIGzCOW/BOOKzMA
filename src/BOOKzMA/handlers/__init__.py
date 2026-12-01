@@ -13,6 +13,7 @@ from BOOKzMA.handlers import (
     mesbak_social,
     profile,
     reminders,
+    social_reading,
     start,
     streak,
     timezone,
@@ -28,6 +29,10 @@ def get_router() -> Router:
         | catalog.SEARCH_FORM_STATES
         | profile.SUPPORT_FORM_STATES
         | admin.ADMIN_FORM_STATES
+        | account.ACCOUNT_FORM_STATES
+        | reminders.REMINDER_FORM_STATES
+        | mesbak.MESBAK_FORM_STATES
+        | frozenset(state.state for state in social_reading.SocialReadingNote.__all_states__)
     )
     router.message.middleware(book_navigation)
     router.callback_query.middleware(book_navigation)
@@ -48,5 +53,6 @@ def get_router() -> Router:
         insights.router,
         books.form_router,
         admin.router,
+        social_reading.router,
     )
     return router

@@ -1,8 +1,14 @@
+import asyncio
 import sqlite3
 from collections import defaultdict
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 from BOOKzMA import keyboards, texts
+from BOOKzMA.bot import ADMIN_COMMANDS
 from BOOKzMA.handlers.catalog import _book_title
+from BOOKzMA.repositories import support as support_repo
 from BOOKzMA.services.books import normalize_author, normalize_title, progress_percent
 from BOOKzMA.services.book_catalog_sync import (
     _read_source_batch,
@@ -27,6 +33,168 @@ def test_page_number_parsing_accepts_persian_digits_and_bounds_values():
     assert parse_positive_int("100001", 100_000) is None
 
 
+def test_support_ticket_list_filters_sorts_and_paginates():
+    async def run():
+        tickets = [object()]
+        session = SimpleNamespace(scalars=AsyncMock(return_value=tickets))
+
+        result = await support_repo.list_tickets(session, "open", offset=8, limit=8)
+
+        statement = session.scalars.await_args.args[0]
+        sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert result == tickets
+        assert "support_tickets.status = 'open'" in sql
+        assert "ORDER BY support_tickets.updated_at DESC, support_tickets.id DESC" in sql
+        assert "LIMIT 8 OFFSET 8" in sql
+
+
+    asyncio.run(run())
+
+
+def test_support_ticket_history_query_pages_message_refs_only():
+    newest = SimpleNamespace(id=12)
+    older = SimpleNamespace(id=11)
+    session = SimpleNamespace(
+        scalar=AsyncMock(return_value=8),
+        scalars=AsyncMock(return_value=[older, newest]),
+    )
+
+    async def run():
+        events, total = await support_repo.list_ticket_messages(
+            session, 70, offset=5, limit=5
+        )
+
+        count_query = session.scalar.await_args.args[0]
+        page_query = session.scalars.await_args.args[0]
+        count_sql = str(count_query.compile(compile_kwargs={"literal_binds": True}))
+        page_sql = str(page_query.compile(compile_kwargs={"literal_binds": True}))
+        assert "support_events.source_message_id IS NOT NULL" in count_sql
+        assert "support_events.source_message_id IS NOT NULL" in page_sql
+        assert "ORDER BY support_events.id ASC" in page_sql
+        assert "LIMIT 5 OFFSET 5" in page_sql
+        assert events == [older, newest]
+        assert total == 8
+
+    asyncio.run(run())
+
+
+def test_support_ticket_first_user_message_id_uses_oldest_reference():
+    session = SimpleNamespace(scalar=AsyncMock(return_value=12345))
+
+    async def run():
+        message_id = await support_repo.first_user_message_id(session, 70)
+
+        statement = session.scalar.await_args.args[0]
+        sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert "support_events.kind = 'user_message'" in sql
+        assert "ORDER BY support_events.id ASC" in sql
+        assert "LIMIT 1" in sql
+        assert message_id == 12345
+
+    asyncio.run(run())
+
+
+def test_support_category_creates_a_new_ticket_number_each_time():
+    tickets = []
+
+    async def assign_id():
+        tickets[-1].id = len(tickets)
+
+    session = SimpleNamespace(
+        add=Mock(side_effect=tickets.append), flush=AsyncMock(side_effect=assign_id)
+    )
+
+    async def run():
+        first = await support_repo.create_ticket(session, 70, "bug")
+        second = await support_repo.create_ticket(session, 70, "idea")
+
+        assert first.id == 1
+        assert second.id == 2
+        assert first.category == "bug"
+        assert second.category == "idea"
+        assert first.user_id == second.user_id == 70
+
+    asyncio.run(run())
+
+
+def test_support_auto_resolve_uses_last_activity_not_ticket_age(monkeypatch):
+    ticket = SimpleNamespace(
+        id=8, user_id=70, status="open", closed_at=None, category="bug"
+    )
+    session = SimpleNamespace(
+        scalars=AsyncMock(return_value=[ticket.id]),
+        get=AsyncMock(return_value=ticket),
+        flush=AsyncMock(),
+    )
+    record_message = AsyncMock()
+    monkeypatch.setattr(support_repo, "record_message", record_message)
+
+    async def run():
+        resolved = await support_repo.auto_close_stale_tickets(session, days=7)
+
+        statement = session.scalars.await_args.args[0]
+        sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert "support_tickets.updated_at <" in sql
+        assert "support_tickets.created_at <" not in sql
+        assert resolved == [(ticket.id, ticket.user_id, ticket.category)]
+        assert ticket.status == "resolved"
+        assert isinstance(ticket.closed_at, datetime)
+        assert ticket.closed_at.tzinfo == timezone.utc
+        record_message.assert_awaited_once_with(session, ticket.id, 0, "status_change")
+
+    asyncio.run(run())
+
+
+def test_support_status_transitions_are_idempotent(monkeypatch):
+    closed = SimpleNamespace(id=8, status="closed")
+    opened = SimpleNamespace(id=9, status="open")
+    session = SimpleNamespace(get=AsyncMock(side_effect=[closed, opened]))
+    record_message = AsyncMock()
+    monkeypatch.setattr(support_repo, "record_message", record_message)
+
+    async def run():
+        assert await support_repo.close_ticket(session, 8, 70) is closed
+        assert await support_repo.reopen_ticket(session, 9, 70) is opened
+        record_message.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_support_ticket_keyboards_show_persian_numbers_and_valid_actions():
+    ticket = SimpleNamespace(id=8, status="open", category="bug")
+    markup = keyboards.support_admin_tickets_kb(
+        [ticket], status_filter="open", page=0, page_count=2, counts={"open": 9}
+    )
+    ticket_button = markup.inline_keyboard[2][0]
+    assert ticket_button.text.startswith("#۸ · باز · 🐛")
+    assert ticket_button.callback_data == "support:admin:ticket:8:open:0"
+    assert markup.inline_keyboard[3][0].callback_data == "support:admin:tickets:open:1"
+
+    closed_markup = keyboards.support_user_reply_kb(8, status="closed")
+    assert closed_markup.inline_keyboard[0][0].callback_data == "support:reopen:8"
+
+    detail = keyboards.support_ticket_detail_kb(8, "closed", 70, False)
+    assert detail.inline_keyboard[0][0].callback_data == "support:reopen:8"
+    assert all(
+        button.callback_data != "support:reply:8"
+        for row in detail.inline_keyboard
+        for button in row
+    )
+
+    close_actions = keyboards.support_close_comment_kb(8)
+    assert close_actions.inline_keyboard[0][0].callback_data == "support:close_skip:8"
+    assert close_actions.inline_keyboard[0][1].callback_data == "support:close_cancel:8"
+
+
+def test_ticket_management_uses_admin_menu_not_a_command():
+    assert "tickets" not in {command.command for command in ADMIN_COMMANDS}
+    assert any(
+        button.callback_data == "support:admin:tickets"
+        for row in keyboards.admin_kb().inline_keyboard
+        for button in row
+    )
+
+
 def test_progress_percent_is_bounded():
     assert progress_percent(0, 320) == 0
     assert progress_percent(80, 320) == 25
@@ -47,6 +215,32 @@ def test_catalog_caption_removes_channel_signature_and_limits_preview():
     assert "t.me" not in searchable
     assert searchable.startswith("عنوان کتاب")
     assert len(preview) <= 221
+
+
+def test_catalog_results_show_escaped_snippets_and_file_metadata():
+    rendered = texts.catalog_results(
+        "عنوان",
+        1,
+        1,
+        [("Book.pdf", "A short <snippet> & note", "Document", "application/pdf", 1024)],
+    )
+
+    assert "Book.pdf" in rendered
+    assert "A short &lt;snippet&gt; &amp; note" in rendered
+    assert "فرمت: pdf" in rendered
+    assert "حجم:" in rendered
+
+
+def test_catalog_result_buttons_use_persian_positions_to_match_details():
+    markup = keyboards.catalog_results_kb(
+        [(201, "Same title.pdf"), (202, "Same title.epub")],
+        offset=6,
+        has_previous=True,
+        has_next=False,
+    )
+    labels = [button.text for row in markup.inline_keyboard[:2] for button in row]
+
+    assert labels == ["📚 ۷. Same title.pdf", "📚 ۸. Same title.epub"]
 
 
 def test_catalog_batch_reads_only_main_channel_metadata(tmp_path):
@@ -287,6 +481,19 @@ def test_book_note_display_escapes_title_and_user_text():
     assert "&lt;b&gt;private&lt;/b&gt; &amp; personal" in rendered
 
 
+def test_buddy_intro_discloses_reading_status_and_streak():
+    assert "وضعیت مطالعهٔ امروز" in texts.BUDDY_INTRO
+    assert "استریک" in texts.BUDDY_INTRO
+
+
+def test_insights_menu_only_promises_the_available_weekly_card():
+    rendered = texts.insights_menu(5, 12, 1)
+
+    assert "کارت این هفته" in rendered
+    assert "عکس" in rendered
+    assert "ارسال خودکار" in rendered
+
+
 def test_inline_button_styles_are_consistent_by_action():
     home = keyboards.home_kb(read_today=False)
     home_buttons = [button for row in home.inline_keyboard for button in row]
@@ -305,6 +512,42 @@ def test_inline_button_styles_are_consistent_by_action():
     restore = archived.inline_keyboard[0][0]
     assert restore.callback_data == "book:restore:7"
     assert restore.style == "success"
+
+
+def test_home_offers_direct_page_logging_for_started_books():
+    for read_today in (False, True):
+        home = keyboards.home_kb(
+            read_today=read_today,
+            reading_books=[(42, "A current book")],
+        )
+        buttons = [button for row in home.inline_keyboard for button in row]
+        callbacks = {button.callback_data for button in buttons}
+
+        assert "book:log:42" in callbacks
+        assert any("A current book" in button.text for button in buttons)
+        assert ("read" not in callbacks) is read_today
+
+
+def test_home_without_started_books_keeps_daily_read_and_offers_the_shelf():
+    home = keyboards.home_kb(read_today=False, reading_books=[])
+    callbacks = {
+        button.callback_data
+        for row in home.inline_keyboard
+        for button in row
+        if button.callback_data
+    }
+
+    assert "read" in callbacks
+    assert "books" in callbacks
+
+
+def test_home_does_not_understate_the_number_of_hidden_books():
+    reading_books = tuple((f"Book {index}", index, 100) for index in range(1, 5))
+
+    rendered = texts.home(0, 0, "□□□□□□□", False, 0, reading_books=reading_books)
+
+    assert "برای دیدن بقیه" in rendered
+    assert "کتاب دیگر" not in rendered
 
 
 def test_streak_leaderboard_shows_only_top_25_and_escapes_names():
@@ -344,12 +587,11 @@ def test_reply_menus_group_secondary_destinations():
     ]
 
     assert main_labels == [
-        "🏠 خانه",
-        "👤 پروفایل",
-        "📚 کتابخانه من",
-        "🪥 مسباک",
-        "🤝 رفیق مطالعه",
-        "🧭 بیشتر",
+        f"📖 {texts.LOG_READING}",
+        f"📚 {texts.LIBRARY}",
+        f"🔎 {texts.SEARCH}",
+        f"🏠 {texts.HOME_LABEL}",
+        f"••• {texts.MORE_LABEL}",
     ]
     assert "🌍 منطقه زمانی" not in main_labels
     assert "🌍 منطقه زمانی" in settings_labels
@@ -357,6 +599,9 @@ def test_reply_menus_group_secondary_destinations():
     assert "🏅 لیدربورد" in more_labels
     assert "⚙️ مدیریت ربات" in more_labels
     assert "➖ خروج از لیدربورد" in profile_labels
+    assert "👤 پروفایل" in more_labels
+    assert "🪥 مسباک" in more_labels
+    assert "🤝 رفیق مطالعه" in more_labels
 
 
 def test_bookshelf_summary_lists_started_books_and_all_categories():
@@ -392,3 +637,30 @@ def test_archived_bookshelf_shows_archived_and_total_counts():
 
     assert "کتاب‌های آرشیوشده: ۳" in screen
     assert "کل کتاب‌ها: ۸" in screen
+
+
+def test_new_action_first_labels_follow_length_and_persian_rules():
+    labels = [
+        (texts.LOG_READING, "📖"),
+        (texts.LIBRARY, "📚"),
+        (texts.SEARCH, "🔎"),
+        (texts.INSIGHTS, "📊"),
+        (texts.HOME_LABEL, "🏠"),
+        (texts.BACK_LABEL, "🔙"),
+        (texts.SETTINGS, "⚙️"),
+        (texts.BUDDY_INVITE, "👥"),
+        (texts.REMINDER_SET, "⏰"),
+        (texts.DELETE_LABEL, "❌"),
+        (texts.EDIT_LABEL, "✏️"),
+        (texts.SAVE_LABEL, "💾"),
+        (texts.CANCEL_LABEL, "❌"),
+        (texts.MORE_LABEL, "•••"),
+        (texts.FREEZE_LABEL, "🛡️"),
+    ]
+    for label, emoji in labels:
+        label_text = emoji + label if emoji and not label.startswith("•••") else label
+        assert len(label) <= 20, f"label too long: {label}"
+        assert not any(term in label for term in ("delete", "edit", "save", "cancel")), (
+            f"English developer term found in label: {label}"
+        )
+        assert label_text.strip(), f"empty label: {label}"

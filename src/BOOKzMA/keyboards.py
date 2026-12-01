@@ -7,6 +7,7 @@ from aiogram.types import (
 )
 from urllib.parse import quote, urlencode
 
+from BOOKzMA import texts
 from BOOKzMA.constants import (
     DELETE_REASONS,
     MAX_REMINDERS,
@@ -15,6 +16,7 @@ from BOOKzMA.constants import (
     TIMEZONES,
 )
 from BOOKzMA.services.catalog_text import strip_channel_handles
+from BOOKzMA.utils import fa
 
 
 def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboardButton:
@@ -32,6 +34,9 @@ def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboa
         "mesbak:exit",
         "rem_del:",
         "support:block:",
+        "support:close:",
+        "support:close_confirm:",
+        "support:close_skip:",
     )
     success_prefixes = (
         "account_restore",
@@ -56,6 +61,7 @@ def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboa
         "read",
         "support:continue:",
         "support:reply:",
+        "support:reopen:",
         "support:ticket",
         "admin:backup_now",
         "admin:freeze:confirm:",
@@ -85,18 +91,59 @@ def join_kb(missing: list[str]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def home_kb(read_today: bool, mesbak_active: bool = False) -> InlineKeyboardMarkup:
-    read_text = "✅ امروز ثبت شد" if read_today else "📖 امروز خوندم"
-    return InlineKeyboardMarkup(inline_keyboard=[[_btn(read_text, "read")]])
+def home_kb(
+    read_today: bool,
+    mesbak_active: bool = False,
+    reading_books: list[tuple[int, str]] | None = None,
+) -> InlineKeyboardMarkup:
+    if read_today:
+        rows = [
+            [_btn("📚 کتاب‌های من", "books")],
+            [_btn("📊 مشاهدهٔ پیشرفت", "insights")],
+        ]
+    else:
+        rows = [[_btn("📖 امروز خوندم", "read", ButtonStyle.SUCCESS)]]
+        if mesbak_active:
+            rows.append([_btn("🪥 ادامهٔ رکورد مسباک", "mesbak:open")])
+    if reading_books is not None:
+        for book_id, title in reading_books[:3]:
+            short_title = title.strip()
+            if len(short_title) > 28:
+                short_title = f"{short_title[:27].rstrip()}…"
+            rows.append([_btn(f"📖 ثبت صفحه · {short_title}", f"book:log:{book_id}")])
+        if not reading_books and not read_today:
+            rows.append([_btn("📚 انتخاب کتاب", "books")])
+        elif len(reading_books) > 3:
+            rows.append([_btn("📚 دیدن همهٔ کتاب‌ها", "books")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
-    rows = [
-        [KeyboardButton(text="🏠 خانه"), KeyboardButton(text="👤 پروفایل")],
-        [KeyboardButton(text="📚 کتابخانه من"), KeyboardButton(text="🪥 مسباک")],
-        [KeyboardButton(text="🤝 رفیق مطالعه"), KeyboardButton(text="🧭 بیشتر")],
+MAIN_PRIMARY_LABELS = [
+    f"📖 {texts.LOG_READING}",
+    f"📚 {texts.LIBRARY}",
+    f"🔎 {texts.SEARCH}",
+]
+
+
+def menu_kb(
+    is_admin: bool = False, *, contextual: list[str] | None = None
+) -> ReplyKeyboardMarkup:
+    primary_rows = [
+        [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[:2]],
+        [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[2:]],
     ]
-    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
+    if contextual is None:
+        contextual_row = [
+            KeyboardButton(text=f"🏠 {texts.HOME_LABEL}"),
+            KeyboardButton(text=f"••• {texts.MORE_LABEL}"),
+        ]
+    else:
+        contextual_row = [KeyboardButton(text=label) for label in contextual]
+        contextual_row.append(KeyboardButton(text=f"🏠 {texts.HOME_LABEL}"))
+        contextual_row.append(KeyboardButton(text=f"••• {texts.MORE_LABEL}"))
+    return ReplyKeyboardMarkup(
+        keyboard=[*primary_rows, contextual_row], resize_keyboard=True
+    )
 
 
 def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
@@ -106,8 +153,9 @@ def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
             [KeyboardButton(text="⚙️ تنظیمات")],
             [KeyboardButton(text=toggle_text)],
             [KeyboardButton(text="📊 بینش مطالعه")],
+            [KeyboardButton(text="👥 هم‌خوانی")],
             [KeyboardButton(text="🗑 حذف حساب")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")],
         ],
         resize_keyboard=True,
     )
@@ -119,7 +167,7 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="⏰ یادآورها")],
             [KeyboardButton(text="🌍 منطقه زمانی")],
             [KeyboardButton(text="🔙 پروفایل")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")],
         ],
         resize_keyboard=True,
     )
@@ -127,15 +175,14 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
 
 def more_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
-        [KeyboardButton(text="📊 خلاصهٔ هفتگی")],
-        [KeyboardButton(text="📊 بینش مطالعه")],
-        [KeyboardButton(text="🏅 لیدربورد")],
-        [KeyboardButton(text="💬 پشتیبانی")],
-        [KeyboardButton(text="💚 حمایت از پروژه")],
+        [KeyboardButton(text="👤 پروفایل"), KeyboardButton(text="🤝 رفیق مطالعه")],
+        [KeyboardButton(text="🪥 مسباک"), KeyboardButton(text="📊 خلاصهٔ هفتگی")],
+        [KeyboardButton(text=f"📊 {texts.INSIGHTS}"), KeyboardButton(text="🏅 لیدربورد")],
+        [KeyboardButton(text="💬 پشتیبانی"), KeyboardButton(text="💚 حمایت از پروژه")],
     ]
     if is_admin:
         rows.append([KeyboardButton(text="⚙️ مدیریت ربات")])
-    rows.append([KeyboardButton(text="🏠 خانه")])
+    rows.append([KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
@@ -218,6 +265,8 @@ def book_detail_with_pages_kb(
         rows.append([_btn("🗄 آرشیو کتاب", f"book:archive:{book_id}")])
     note_label = "📝 دیدن یادداشت" if has_note else "📝 افزودن یادداشت"
     rows.append([_btn(note_label, f"book:note:{book_id}")])
+    rows.append([_btn("👥 هم‌خوان‌ها", f"social:readers:{book_id}")])
+    rows.append([_btn("✍️ یادداشت اجتماعی", f"social:notes:{book_id}")])
     rows.append([_btn("🔙 کتابخانه من", "books")])
     if catalog_message_id is not None:
         rows.insert(0, [_btn("📥 دریافت فایل", f"catalog:download:{catalog_message_id}")])
@@ -251,11 +300,11 @@ def catalog_results_kb(
     rows = [
         [
             _btn(
-                f"📚 {strip_channel_handles(file_name)[:42]}",
+                f"📚 {fa(index)}. {strip_channel_handles(file_name)[:35]}",
                 f"catalog:open:{message_id}",
             )
         ]
-        for message_id, file_name in items
+        for index, (message_id, file_name) in enumerate(items, start=offset + 1)
     ]
     pagination = []
     if has_previous:
@@ -302,6 +351,7 @@ def profile_kb(opt_out: bool, mesbak_active: bool = False) -> InlineKeyboardMark
         ],
         [_btn("🏅 لیدربورد استریک", "leaderboard")],
         [_btn("📊 بینش مطالعه", "insights")],
+        [_btn("👥 تنظیمات هم‌خوانی", "social:profile")],
     ]
     if mesbak_active:
         rows.append([_btn("🪥 استریک مسباک", "mesbak:open")])
@@ -363,10 +413,19 @@ def support_cancel_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[_btn("لغو", "home")]])
 
 
-def support_reply_kb(ticket_id: int, user_id: int, blocked: bool) -> InlineKeyboardMarkup:
+def support_reply_kb(
+    ticket_id: int,
+    user_id: int,
+    blocked: bool,
+    source_message_id: int | None = None,
+) -> InlineKeyboardMarkup:
+    reply_callback = f"support:reply:{ticket_id}"
+    if source_message_id is not None:
+        reply_callback = f"{reply_callback}:{source_message_id}"
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_btn("↩️ پاسخ به کاربر", f"support:reply:{ticket_id}")],
+            [_btn("↩️ پاسخ به کاربر", reply_callback)],
+            [_btn("🔒 بستن تیکت", f"support:close:{ticket_id}", ButtonStyle.DANGER)],
             [
                 _btn(
                     "🔓 رفع مسدودی" if blocked else "⛔ مسدودکردن کاربر",
@@ -378,9 +437,192 @@ def support_reply_kb(ticket_id: int, user_id: int, blocked: bool) -> InlineKeybo
     )
 
 
-def support_user_reply_kb(ticket_id: int) -> InlineKeyboardMarkup:
+def support_user_reply_kb(ticket_id: int, status: str = "open") -> InlineKeyboardMarkup:
+    if status == "open":
+        buttons = [_btn("↩️ پاسخ به پشتیبانی", f"support:continue:{ticket_id}")]
+    else:
+        buttons = [_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
+
+
+def support_category_kb() -> InlineKeyboardMarkup:
+    rows = _chunk(
+        [
+            _btn(label, f"support:category:{slug}")
+            for slug, label in texts.SUPPORT_CATEGORIES.items()
+        ],
+        2,
+    )
+    rows.append([_btn("🔙 انصراف", "home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_admin_tickets_kb(
+    tickets: list,
+    status_filter: str = "open",
+    page: int = 0,
+    page_count: int = 1,
+    counts: dict[str, int] | None = None,
+) -> InlineKeyboardMarkup:
+    counts = counts or {}
+    filters = (
+        ("open", "باز"),
+        ("resolved", "حل‌شده"),
+        ("closed", "بسته"),
+        ("all", "همه"),
+    )
+    rows = [
+        [
+            _btn(
+                f"{label} ({fa(counts.get(key, 0) if key != 'all' else sum(counts.values()))})",
+                f"support:admin:tickets:{key}:0",
+                ButtonStyle.PRIMARY if status_filter == key else None,
+            )
+            for key, label in filters[:2]
+        ],
+        [
+            _btn(
+                f"{label} ({fa(counts.get(key, 0) if key != 'all' else sum(counts.values()))})",
+                f"support:admin:tickets:{key}:0",
+                ButtonStyle.PRIMARY if status_filter == key else None,
+            )
+            for key, label in filters[2:]
+        ],
+    ]
+    status_labels = {"open": "باز", "resolved": "حل‌شده", "closed": "بسته"}
+    rows.extend(
+        [
+            _btn(
+                f"#{fa(ticket.id)} · {status_labels.get(ticket.status, ticket.status)} · "
+                f"{texts.SUPPORT_CATEGORIES.get(ticket.category or '', 'بدون دسته‌بندی')}",
+                f"support:admin:ticket:{ticket.id}:{status_filter}:{page}",
+            )
+        ]
+        for ticket in tickets
+    )
+    if page_count > 1:
+        navigation = []
+        if page > 0:
+            navigation.append(
+                _btn("صفحهٔ قبل", f"support:admin:tickets:{status_filter}:{page - 1}")
+            )
+        if page + 1 < page_count:
+            navigation.append(
+                _btn("صفحهٔ بعد", f"support:admin:tickets:{status_filter}:{page + 1}")
+            )
+        rows.append(navigation)
+    rows.append([_btn("🏠 منوی اصلی", "home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_ticket_detail_kb(
+    ticket_id: int,
+    status: str,
+    user_id: int,
+    blocked: bool,
+    status_filter: str = "open",
+    page: int = 0,
+) -> InlineKeyboardMarkup:
+    if status == "open":
+        rows = [[_btn("↩️ پاسخ به کاربر", f"support:reply:{ticket_id}")]]
+        rows.append([_btn("🔒 بستن تیکت", f"support:close:{ticket_id}", ButtonStyle.DANGER)])
+    else:
+        rows = [
+            [_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]
+        ]
+    rows.append(
+        [
+            _btn(
+                "🔓 رفع مسدودی" if blocked else "⛔ مسدودکردن کاربر",
+                f"support:block:{ticket_id}",
+                ButtonStyle.SUCCESS if blocked else ButtonStyle.DANGER,
+            )
+        ]
+    )
+    rows.append(
+        [
+            _btn(
+                "🧾 دیدن پیام‌های تیکت",
+                f"support:admin:history:{ticket_id}:{status_filter}:{page}:0",
+            )
+        ]
+    )
+    rows.append(
+        [_btn("🔙 بازگشت به لیست", f"support:admin:tickets:{status_filter}:{page}")]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_ticket_history_kb(
+    ticket_id: int,
+    status_filter: str,
+    ticket_page: int,
+    history_page: int,
+    page_count: int,
+) -> InlineKeyboardMarkup:
+    rows = []
+    navigation = []
+    if history_page > 0:
+        navigation.append(
+            _btn(
+                "صفحهٔ قبل",
+                f"support:admin:history:{ticket_id}:{status_filter}:"
+                f"{ticket_page}:{history_page - 1}",
+            )
+        )
+    if history_page + 1 < page_count:
+        navigation.append(
+            _btn(
+                "صفحهٔ بعد",
+                f"support:admin:history:{ticket_id}:{status_filter}:"
+                f"{ticket_page}:{history_page + 1}",
+            )
+        )
+    if navigation:
+        rows.append(navigation)
+    rows.append(
+        [
+            _btn(
+                "🔙 بازگشت به تیکت",
+                f"support:admin:ticket:{ticket_id}:{status_filter}:{ticket_page}",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_history_message_kb(ticket_id: int, source_message_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[_btn("↩️ پاسخ به پشتیبانی", f"support:continue:{ticket_id}")]]
+        inline_keyboard=[
+            [
+                _btn(
+                    "↩️ پاسخ به این پیام",
+                    f"support:reply:{ticket_id}:{source_message_id}",
+                )
+            ]
+        ]
+    )
+
+
+def support_close_confirm_kb(ticket_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn("تأیید بستن", f"support:close_confirm:{ticket_id}", ButtonStyle.DANGER),
+                _btn("انصراف", f"support:close_cancel:{ticket_id}"),
+            ]
+        ]
+    )
+
+
+def support_close_comment_kb(ticket_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn("بستن بدون کامنت", f"support:close_skip:{ticket_id}", ButtonStyle.DANGER),
+                _btn("انصراف", f"support:close_cancel:{ticket_id}"),
+            ]
+        ]
     )
 
 
@@ -390,6 +632,7 @@ def admin_kb() -> InlineKeyboardMarkup:
             [_btn("📊 آمار بات", "admin:stats"), _btn("💾 بکاپ", "admin:backup")],
             [_btn("📣 پیام همگانی", "admin:broadcast")],
             [_btn("🎁 هدیهٔ فریز", "admin:freeze:gift")],
+            [_btn("🎫 مدیریت تیکت‌ها", "support:admin:tickets")],
         ]
     )
 
@@ -485,7 +728,7 @@ def mesbak_menu_kb() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="🪥 امروز"), KeyboardButton(text="🤝 رفیق‌های مسباک")],
             [KeyboardButton(text="📊 گزارش‌های مسباک"), KeyboardButton(text="⚙️ تنظیمات مسباک")],
             [KeyboardButton(text="🏁 چالش‌های مسباک"), KeyboardButton(text="🏆 لیگ مسباک")],
-            [KeyboardButton(text="🏠 خانه")],
+            [KeyboardButton(text="🔙 بازگشت"), KeyboardButton(text="🏠 خانه")],
         ],
         resize_keyboard=True,
     )
@@ -544,7 +787,8 @@ def mesbak_settings_kb(reminders: list[tuple[int, str]]) -> InlineKeyboardMarkup
     rows.extend(
         [
             [_btn("🎯 تغییر هدف روزانه", "mesbak:choose_goal")],
-            [_btn("🔙 تنظیمات مسباک", "mesbak:settings")],
+            [_btn("🔙 منوی مسباک", "mesbak:open")],
+            [_btn("🏠 خانه", "home")],
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -552,7 +796,7 @@ def mesbak_settings_kb(reminders: list[tuple[int, str]]) -> InlineKeyboardMarkup
 
 def mesbak_goal_kb() -> InlineKeyboardMarkup:
     rows = _chunk([_btn(str(goal), f"mesbak:goal:{goal}") for goal in range(1, 6)], 5)
-    rows.append([_btn("🔙 برگشت", "mesbak:open")])
+    rows.append([_btn("🔙 برگشت به تنظیمات", "mesbak:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -569,6 +813,8 @@ def mesbak_screen_kb(
             rows.append([_btn(f"✅ نوبت {slot} ثبت شد", "mesbak:open")])
         else:
             rows.append([_btn(f"ثبت نوبت {slot}", f"mesbak:done:{today}:{slot}")])
+    rows.append([_btn("🔙 منوی مسباک", "mesbak:open")])
+    rows.append([_btn("🏠 خانه", "home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -580,12 +826,12 @@ def mesbak_time_kb(slot: int, existing: set[str]) -> InlineKeyboardMarkup:
     ]
     rows = _chunk(presets, 3)
     rows.append([_btn("✏️ ساعت دلخواه", f"mesbak:customtime:{slot}")])
-    rows.append([_btn("🔙 برگشت", "mesbak:open")])
+    rows.append([_btn("🔙 برگشت به تنظیمات", "mesbak:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def mesbak_cancel_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[_btn("🔙 انصراف", "mesbak:open")]])
+    return InlineKeyboardMarkup(inline_keyboard=[[_btn("🔙 برگشت به تنظیمات", "mesbak:settings")]])
 
 
 def mesbak_reminder_push_kb(day: str, slot: int) -> InlineKeyboardMarkup:
@@ -792,9 +1038,45 @@ def insights_kb(opt_out: bool = False) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [_btn("📊 کارت این هفته", "insights:weekly")],
-            [_btn("🔥 نقشه حرارتی سال", "insights:heatmap")],
-            [_btn("🎁 خلاصه سال (Wrapped)", "insights:wrapped")],
             [_btn(toggle_text, "insights:weekly:toggle")],
             [_btn("🏠 منوی اصلی", "home")],
+        ]
+    )
+
+
+def social_profile_kb(discoverable: bool, show_progress: str = "none") -> InlineKeyboardMarkup:
+    progress_label = {
+        "none": "پیشرفت: پنهان",
+        "approximate": "پیشرفت: تقریبی",
+        "exact": "پیشرفت: دقیق",
+    }.get(show_progress, "پیشرفت: پنهان")
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn(
+                    "روشن شدن هم‌خوانی" if not discoverable else "خاموش کردن هم‌خوانی",
+                    "social:discoverable:toggle",
+                )
+            ],
+            [_btn(progress_label, "social:progress:toggle")],
+            [_btn("🔙 پروفایل", "profile")],
+        ]
+    )
+
+
+def social_note_kb(book_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("✍️ یادداشت خصوصی", f"social:note:private:{book_id}")],
+            [_btn("👥 یادداشت برای هم‌خوان‌ها", f"social:note:readers:{book_id}")],
+            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
+        ]
+    )
+
+
+def social_readers_kb(book_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
         ]
     )

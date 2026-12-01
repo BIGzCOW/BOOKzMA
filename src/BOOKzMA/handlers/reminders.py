@@ -23,6 +23,9 @@ class AddTime(StatesGroup):
     waiting = State()
 
 
+REMINDER_FORM_STATES = frozenset(state.state for state in AddTime.__all_states__)
+
+
 async def render_reminders(
     event: Message | CallbackQuery, session: AsyncSession, tg: TgUser
 ) -> None:
