@@ -49,6 +49,32 @@ def test_catalog_caption_removes_channel_signature_and_limits_preview():
     assert len(preview) <= 221
 
 
+def test_catalog_results_show_escaped_snippets_and_file_metadata():
+    rendered = texts.catalog_results(
+        "عنوان",
+        1,
+        1,
+        [("Book.pdf", "A short <snippet> & note", "Document", "application/pdf", 1024)],
+    )
+
+    assert "Book.pdf" in rendered
+    assert "A short &lt;snippet&gt; &amp; note" in rendered
+    assert "فرمت: pdf" in rendered
+    assert "حجم:" in rendered
+
+
+def test_catalog_result_buttons_use_persian_positions_to_match_details():
+    markup = keyboards.catalog_results_kb(
+        [(201, "Same title.pdf"), (202, "Same title.epub")],
+        offset=6,
+        has_previous=True,
+        has_next=False,
+    )
+    labels = [button.text for row in markup.inline_keyboard[:2] for button in row]
+
+    assert labels == ["📚 ۷. Same title.pdf", "📚 ۸. Same title.epub"]
+
+
 def test_catalog_batch_reads_only_main_channel_metadata(tmp_path):
     database_path = tmp_path / "channel_data.db"
     connection = sqlite3.connect(database_path)

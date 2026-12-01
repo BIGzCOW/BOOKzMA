@@ -801,7 +801,16 @@ def test_catalog_search_is_private_and_paginates_results(dispatcher, telegram, m
     database = session()
     search = AsyncMock(
         return_value=(
-            [CatalogHit(201, "برونرپوست@EppiccNURSE.pdf", None, "Document", None, 100)],
+            [
+                CatalogHit(
+                    201,
+                    "برونرپوست@EppiccNURSE.pdf",
+                    "A <useful> caption & detail",
+                    "Document",
+                    "application/pdf",
+                    100,
+                )
+            ],
             True,
         )
     )
@@ -839,7 +848,11 @@ def test_catalog_search_is_private_and_paginates_results(dispatcher, telegram, m
             meilisearch=catalog_search,
         )
         assert "نتیجه‌های ۱ تا ۱" in replies.call_args.args[0]
-        assert "@EppiccNURSE" not in str(replies.call_args.kwargs["reply_markup"])
+        assert "A &lt;useful&gt; caption &amp; detail" in replies.call_args.args[0]
+        assert "فرمت: pdf" in replies.call_args.args[0]
+        markup = replies.call_args.kwargs["reply_markup"]
+        assert "@EppiccNURSE" not in str(markup)
+        assert markup.inline_keyboard[0][0].text.startswith("📚 ۱.")
         assert await state.get_state() is None
         record_usage.assert_awaited_once_with(database, result_pages=1, results_shown=1, searches=1)
 

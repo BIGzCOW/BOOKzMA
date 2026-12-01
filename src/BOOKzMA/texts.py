@@ -403,8 +403,39 @@ def bookshelf(
     return "\n".join(lines)
 
 
-def catalog_results(query: str, first: int, last: int) -> str:
-    return f"🔎 نتایج جست‌وجو برای <b>{escape(query)}</b>\nنتیجه‌های {fa(first)} تا {fa(last)}"
+def catalog_results(
+    query: str,
+    first: int,
+    last: int,
+    items: list[tuple[str, str | None, str | None, str | None, int | None]] | None = None,
+) -> str:
+    lines = [
+        f"🔎 نتایج جست‌وجو برای <b>{escape(query)}</b>",
+        f"نتیجه‌های {fa(first)} تا {fa(last)} · برای جزئیات، عنوان را انتخاب کن.",
+    ]
+    for index, (file_name, caption, _media_type, mime_type, file_size) in enumerate(
+        items or [], first
+    ):
+        clean_name = strip_channel_handles(file_name or "فایل بدون نام")
+        title = clean_name[:96].rstrip()
+        if len(clean_name) > 96:
+            title += "…"
+        details = []
+        mime_label = _format_mime_label(mime_type)
+        if mime_label:
+            details.append(mime_label)
+        size_label = _format_file_size(file_size)
+        if size_label:
+            details.append(size_label)
+        detail_line = f" · {' · '.join(details)}" if details else ""
+        preview = " ".join(strip_channel_handles(caption).split()) if caption else ""
+        preview_line = f"\n  {escape(preview[:96])}" if preview else ""
+        if preview and len(preview) > 96:
+            preview_line = f"\n  {escape(preview[:96])}…"
+        lines.append(
+            f"<b>{fa(index)}. {escape(title or 'فایل بدون نام')}</b>{detail_line}{preview_line}"
+        )
+    return "\n\n".join(lines)
 
 
 def book_added(title: str, total_pages: int) -> str:

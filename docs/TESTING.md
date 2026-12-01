@@ -34,7 +34,7 @@ The command creates a UUID-suffixed temporary index, compares `frequency` and `l
 | --- | --- |
 | Pure date/time logic | Unit tests for boundaries, timezone changes, DST, missed days, duplicates, and current-day behavior as applicable |
 | Repository or transaction behavior | Integration test against disposable PostgreSQL; include duplicate/concurrent writes and relevant constraints |
-| Catalog search/sync | Pure 51-case fixture tests; PostgreSQL-gated outbox/source reconciliation tests; run the local Meilisearch evaluator; separately benchmark the real corpus before production cutover |
+| Catalog search/sync | Pure 51-case fixture tests; dispatcher checks for private-chat gating, numbered result metadata and HTML escaping; PostgreSQL-gated outbox/source reconciliation tests; run the local Meilisearch evaluator; separately benchmark the real corpus before production cutover |
 | Durable broadcast worker | Fake Telegram responses for pacing, RetryAfter, bounded retry, blocked recipients, cancel/restart recovery and the duplicate-delivery failure window |
 | Bot handler or callback | Pure parsing/validation tests where practical; manual smoke test with the separate test bot, including invalid input and Telegram failures |
 | API route or authentication | Unit/helper and route tests for authorization, invalid/expired input, ownership, validation, and response contract |

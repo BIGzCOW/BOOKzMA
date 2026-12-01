@@ -120,9 +120,19 @@ async def _search_page(
             metrics["empty_searches"] = 1
         await _record_catalog_usage(session, **metrics)
         return
+    result_items = [
+        (
+            hit.file_name or "فایل بدون نام",
+            hit.caption_preview,
+            hit.media_type,
+            hit.mime_type,
+            hit.file_size,
+        )
+        for hit in hits
+    ]
     await show(
         event,
-        texts.catalog_results(query, offset + 1, offset + len(hits)),
+        texts.catalog_results(query, offset + 1, offset + len(hits), result_items),
         keyboards.catalog_results_kb(
             [(hit.message_id, hit.file_name or "فایل بدون نام") for hit in hits],
             offset=offset,

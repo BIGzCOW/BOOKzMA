@@ -16,6 +16,7 @@ from BOOKzMA.constants import (
     TIMEZONES,
 )
 from BOOKzMA.services.catalog_text import strip_channel_handles
+from BOOKzMA.utils import fa
 
 
 def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboardButton:
@@ -295,11 +296,11 @@ def catalog_results_kb(
     rows = [
         [
             _btn(
-                f"📚 {strip_channel_handles(file_name)[:42]}",
+                f"📚 {fa(index)}. {strip_channel_handles(file_name)[:35]}",
                 f"catalog:open:{message_id}",
             )
         ]
-        for message_id, file_name in items
+        for index, (message_id, file_name) in enumerate(items, start=offset + 1)
     ]
     pagination = []
     if has_previous:
