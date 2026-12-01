@@ -634,6 +634,10 @@ def insights_wrapped_coming_soon() -> str:
     return "🎁 خلاصه سال (Wrapped) در حال توسعه‌ست. به‌زودی اضافه می‌شه!"
 
 
+def insights_invalid_week() -> str:
+    return "تاریخ هفته معتبر نیست؛ فقط هفته‌های گذشته تا یک سال اخیر رو انتخاب کن."
+
+
 def weekly_summary_prompt() -> str:
     return (
         "📊 <b>خلاصه هفتگی</b>\n\n"
