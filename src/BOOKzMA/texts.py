@@ -752,16 +752,51 @@ SUPPORT_CATEGORIES = {
 
 
 SUPPORT_ASK_CATEGORY = "دستهٔ تیکت را انتخاب کن تا به تیم مربوطه برسد:"
-SUPPORT_ASK_MESSAGE = "پیام یا فایل موردنظرت رو بفرست؛ به مدیران پشتیبانی می‌رسه."
-SUPPORT_TICKET_OPENED = "تیکت #{ticket_id} با دستهٔ {category} باز شد؛ پیام یا فایل موردنظرت رو بفرست."
+SUPPORT_TICKET_OPENED = (
+    "تیکت جدید #{ticket_id} · {category}\n"
+    "پیام‌ها به همین تیکت می‌رسند؛ برای درخواست جدا، دوباره از منوی پشتیبانی شروع کن."
+)
 SUPPORT_TICKET_CLOSED = "تیکت #{ticket_id} بسته شد."
+SUPPORT_TICKET_CLOSED_NOTICE = (
+    "تیکت #{ticket_id} · {category} بسته شد. اگر هنوز نیاز به پیگیری داری، می‌توانی آن را باز کنی."
+)
+SUPPORT_TICKET_RESOLVED_NOTICE = (
+    "تیکت #{ticket_id} · {category} به‌دلیل بی‌فعالیتی حل‌شده شد. اگر هنوز پیگیری لازم است، بازش کن."
+)
 SUPPORT_TICKET_REOPENED = "تیکت #{ticket_id} دوباره باز شد؛ می‌توانی پیام بفرستی."
-SUPPORT_ADMIN_TICKETS = "لیست تیکت‌های پشتیبانی:"
-SUPPORT_ADMIN_TICKETS_EMPTY = "تیکتی پیدا نشد."
-SUPPORT_ADMIN_TICKET_DETAIL = "تیکت #{ticket_id} · کاربر <b>{name}</b> · دسته: {category} · وضعیت: {status}"
+SUPPORT_TICKET_ALREADY_CLOSED = "این تیکت قبلاً بسته شده."
+SUPPORT_TICKET_ALREADY_OPEN = "این تیکت از قبل باز است."
+SUPPORT_TICKET_NOT_OPEN = "برای ادامه، اول تیکت را باز کن."
+SUPPORT_ADMIN_TICKETS = (
+    "🎫 صف {filter_label} · باز {open_count} · حل‌شده {resolved_count} · بسته {closed_count}\n"
+    "صفحهٔ {page} از {page_count}"
+)
+SUPPORT_ADMIN_TICKETS_EMPTY = "در این وضعیت تیکتی نیست."
+SUPPORT_ADMIN_TICKET_DETAIL = (
+    "تیکت #{ticket_id} · {category}\nکاربر <b>{name}</b>{username}\n"
+    "شناسه تلگرام: <code>{user_id}</code> · وضعیت: {status}"
+)
+SUPPORT_ADMIN_HISTORY = (
+    "🧾 تاریخچهٔ تیکت #{ticket_id} · پیام‌های {start} تا {end} از {total}\n"
+    "صفحهٔ {page} از {page_count}"
+)
+SUPPORT_ADMIN_HISTORY_EMPTY = (
+    "پیامی برای نمایش نیست؛ پیام‌های قبل از فعال‌شدن تاریخچه قابل‌بازیابی نیستند."
+)
+SUPPORT_HISTORY_USER_HEADER = "👤 پیام کاربر · تیکت #{ticket_id}"
+SUPPORT_HISTORY_ADMIN_HEADER = "↩️ پاسخ پشتیبانی · تیکت #{ticket_id}"
+SUPPORT_HISTORY_UNAVAILABLE = "پیام اصلی در تلگرام دیگر در دسترس نیست."
 SUPPORT_CLOSE_CONFIRM = "آیا مایل به بستن تیکت #{ticket_id} هستی؟"
 SUPPORT_REOPEN_CONFIRM = "آیا مایل به باز کردن تیکت #{ticket_id} هستی؟"
-SUPPORT_ADMIN_TICKET = "✉️ تیکت #{ticket_id} از <b>{name}</b>\nشناسه کاربر: <code>{user_id}</code>"
+SUPPORT_CLOSE_COMMENT_PROMPT = (
+    "اگر می‌خواهی، کامنت پایانی را بفرست تا همراه بسته‌شدن برای کاربر ارسال شود."
+)
+SUPPORT_CLOSE_COMMENT_SENT = "کامنت پایانی ارسال و تیکت بسته شد."
+SUPPORT_CLOSE_CANCELLED = "بستن تیکت #{ticket_id} لغو شد؛ تیکت همچنان باز است."
+SUPPORT_ADMIN_TICKET = (
+    "✉️ تیکت #{ticket_id} · {category}\nاز <b>{name}</b>{username}\n"
+    "شناسه تلگرام: <code>{user_id}</code>"
+)
 
 FREEZE_GIFT_SELECT = "فریز موردنظر برای هدیه را انتخاب کن:"
 FREEZE_GIFT_ASK_AMOUNT = "تعداد فریز موردنظر برای هر کاربر را بفرست؛ عددی بین ۱ تا ۱۰۰۰."

@@ -12,6 +12,7 @@ from aiogram.types import (
     InlineQuery,
     InlineQueryResultArticle,
     Message,
+    ReplyParameters,
     Update,
     User,
 )
@@ -26,6 +27,7 @@ from BOOKzMA.handlers.reminders import AddTime
 from BOOKzMA.repositories.books import BookProgress, PageLogResult
 from BOOKzMA.repositories.book_catalog import CatalogHit
 from BOOKzMA.services.reading_registration import ReadingRegistration
+from BOOKzMA.services import scheduler
 
 
 @pytest.fixture(scope="module")
@@ -1057,10 +1059,12 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
     bot, _replies = telegram
     admin_id = 999
     ticket_id = 900
-    copied = AsyncMock(return_value=SimpleNamespace(message_id=555))
-    sent = AsyncMock()
+    copied = AsyncMock(return_value=SimpleNamespace(message_id=556))
+    sent = AsyncMock(return_value=SimpleNamespace(message_id=555))
+    edit_reply_markup = AsyncMock()
     monkeypatch.setattr(bot, "copy_message", copied)
     monkeypatch.setattr(bot, "send_message", sent)
+    monkeypatch.setattr(bot, "edit_message_reply_markup", edit_reply_markup)
     monkeypatch.setattr(
         profile.users,
         "get_or_create",
@@ -1069,13 +1073,17 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
     monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
     monkeypatch.setattr(
         profile.support_repo,
-        "open_ticket",
-        AsyncMock(return_value=SimpleNamespace(id=ticket_id)),
+        "create_ticket",
+        AsyncMock(return_value=SimpleNamespace(id=ticket_id, category="bug")),
     )
     monkeypatch.setattr(
         profile.support_repo,
         "get_ticket",
-        AsyncMock(return_value=SimpleNamespace(id=ticket_id, user_id=777, status="open")),
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=ticket_id, user_id=777, status="open", category="bug"
+            )
+        ),
     )
     record_message = AsyncMock()
     monkeypatch.setattr(profile.support_repo, "record_message", record_message)
@@ -1093,16 +1101,35 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
         )
         await dispatcher.feed_update(
             bot,
-            Update(update_id=2, message=message("مشکل در دریافت کتاب")),
+            Update(update_id=2, callback_query=callback("support:category:bug")),
             session=session(),
             settings=settings,
         )
-        copied.assert_awaited_once_with(chat_id=admin_id, from_chat_id=777, message_id=101)
+        opened_prompt = Message.edit_text.await_args.args[0]
+        assert "تیکت جدید #۹۰۰" in opened_prompt
+        assert "گزارش باگ" in opened_prompt
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=3, message=message("مشکل در دریافت کتاب")),
+            session=session(),
+            settings=settings,
+        )
+        user_state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        assert await user_state.get_state() is None
+        edit_reply_markup.assert_awaited_once_with(
+            chat_id=777, message_id=101, reply_markup=None
+        )
+        sent.assert_awaited_once()
         ticket = sent.await_args_list[0]
         assert ticket.kwargs["chat_id"] == admin_id
-        assert ticket.kwargs["reply_to_message_id"] == 555
         assert ticket.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == (
-            "support:reply:900"
+            "support:reply:900:101"
+        )
+        copied.assert_awaited_once_with(
+            chat_id=admin_id,
+            from_chat_id=777,
+            message_id=101,
+            reply_to_message_id=555,
         )
 
         admin_user = User(id=admin_id, is_bot=False, first_name="Admin")
@@ -1117,12 +1144,12 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
             from_user=admin_user,
             text="پاسخ آماده است",
         )
-        admin_callback = callback("support:reply:900").model_copy(
+        admin_callback = callback("support:reply:900:101").model_copy(
             update={"from_user": admin_user, "message": admin_screen}
         )
         await dispatcher.feed_update(
             bot,
-            Update(update_id=3, callback_query=admin_callback),
+            Update(update_id=4, callback_query=admin_callback),
             session=session(),
             settings=settings,
         )
@@ -1131,15 +1158,25 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
         admin_reply = admin_message.model_copy(update={"message_id": 202, "text": "مشکل برطرف شد."})
         await dispatcher.feed_update(
             bot,
-            Update(update_id=4, message=admin_reply),
+            Update(update_id=5, message=admin_reply),
             session=session(),
             settings=settings,
         )
+        assert await admin_state.get_state() is None
+        assert edit_reply_markup.await_count == 2
+        assert edit_reply_markup.await_args.kwargs == {
+            "chat_id": admin_id,
+            "message_id": 101,
+            "reply_markup": None,
+        }
         assert copied.await_count == 2
         assert copied.await_args.kwargs == {
             "chat_id": 777,
             "from_chat_id": admin_id,
             "message_id": 202,
+            "reply_parameters": ReplyParameters(
+                message_id=101, allow_sending_without_reply=True
+            ),
             "reply_markup": keyboards.support_user_reply_kb(ticket_id),
         }
         assert record_message.await_count == 2
@@ -1148,17 +1185,19 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
             admin_id,
             "admin_reply",
         )
+        assert record_message.await_args_list[0].kwargs["source_message_id"] == 101
+        assert record_message.await_args_list[1].kwargs["source_message_id"] == 202
         user_reply_callback = callback("support:continue:900")
         await dispatcher.feed_update(
             bot,
-            Update(update_id=5, callback_query=user_reply_callback),
+            Update(update_id=6, callback_query=user_reply_callback),
             session=session(),
             settings=settings,
         )
         await dispatcher.feed_update(
             bot,
             Update(
-                update_id=6,
+                update_id=7,
                 message=message("هنوز مشکل دارم", message_id=303),
             ),
             session=session(),
@@ -1167,7 +1206,29 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
         assert copied.await_count == 3
         assert copied.await_args.kwargs["message_id"] == 303
         assert sent.await_count == 2
+        assert copied.await_args.kwargs["reply_to_message_id"] == 555
+        follow_up = sent.await_args_list[1]
+        assert "تیکت #۹۰۰" in follow_up.kwargs["text"]
+        assert "گزارش باگ" in follow_up.kwargs["text"]
         assert record_message.await_count == 3
+
+    asyncio.run(run())
+
+
+def test_support_menu_clears_an_unfinished_message_state(dispatcher, telegram):
+    bot, _replies = telegram
+    user_state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+
+    async def run():
+        await user_state.set_data({"support_ticket_id": 900})
+        await user_state.set_state(profile.SupportTicket.waiting_for_message)
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=message("💬 پشتیبانی")),
+            settings=Settings(bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi"),
+        )
+
+        assert await user_state.get_state() is None
 
     asyncio.run(run())
 
@@ -1181,6 +1242,126 @@ def test_support_ticket_is_private_only(dispatcher, telegram):
             Update(update_id=1, callback_query=callback("support:ticket", group=True)),
         )
         CallbackQuery.answer.assert_awaited_once_with(texts.BOOK_PRIVATE_ONLY, show_alert=True)
+
+    asyncio.run(run())
+
+
+def test_admin_ticket_filter_pagination_and_detail_preserve_context(
+    dispatcher, telegram, monkeypatch
+):
+    bot, _replies = telegram
+    ticket = SimpleNamespace(id=8, user_id=777, status="closed", category="idea")
+    monkeypatch.setattr(
+        profile.support_repo,
+        "ticket_status_counts",
+        AsyncMock(return_value={"open": 1, "resolved": 2, "closed": 9}),
+    )
+    list_tickets = AsyncMock(return_value=[ticket])
+    monkeypatch.setattr(profile.support_repo, "list_tickets", list_tickets)
+    monkeypatch.setattr(profile.support_repo, "get_ticket", AsyncMock(return_value=ticket))
+    monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
+    admin = User(id=999, is_bot=False, first_name="Admin")
+    user = SimpleNamespace(id=777, display_name="<Reader>", username="reader")
+    database = session()
+    database.get = AsyncMock(return_value=user)
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+
+    async def run():
+        queue_callback = callback("support:admin:tickets:closed:1").model_copy(
+            update={"from_user": admin}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=queue_callback),
+            session=database,
+            settings=settings,
+        )
+        assert list_tickets.await_args.args[1] == "closed"
+        assert list_tickets.await_args.kwargs == {"offset": 8, "limit": 8}
+
+        detail_callback = callback("support:admin:ticket:8:closed:1").model_copy(
+            update={"from_user": admin}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=2, callback_query=detail_callback),
+            session=database,
+            settings=settings,
+        )
+        queue_rendered = Message.edit_text.await_args_list[0]
+        assert "صف تیکت‌های بسته" in queue_rendered.args[0]
+        rendered = Message.edit_text.await_args
+        assert "تیکت #۸" in rendered.args[0]
+        assert "&lt;Reader&gt;" in rendered.args[0]
+        assert "@reader" in rendered.args[0]
+        assert rendered.kwargs["reply_markup"].inline_keyboard[-1][0].callback_data == (
+            "support:admin:tickets:closed:1"
+        )
+
+    asyncio.run(run())
+
+
+def test_admin_ticket_history_replays_original_messages_with_reply_action(
+    dispatcher, telegram, monkeypatch
+):
+    bot, _replies = telegram
+    copied = AsyncMock()
+    headers = AsyncMock(
+        side_effect=[SimpleNamespace(message_id=501), SimpleNamespace(message_id=502)]
+    )
+    monkeypatch.setattr(bot, "copy_message", copied)
+    monkeypatch.setattr(bot, "send_message", headers)
+    ticket = SimpleNamespace(id=8, user_id=777, status="open", category="bug")
+    monkeypatch.setattr(profile.support_repo, "get_ticket", AsyncMock(return_value=ticket))
+    events = [
+        SimpleNamespace(kind="user_message", actor_id=777, source_message_id=301),
+        SimpleNamespace(kind="admin_reply", actor_id=999, source_message_id=202),
+    ]
+    monkeypatch.setattr(
+        profile.support_repo,
+        "list_ticket_messages",
+        AsyncMock(return_value=(events, 2)),
+    )
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+    admin = User(id=999, is_bot=False, first_name="Admin")
+
+    async def run():
+        history_callback = callback("support:admin:history:8:open:0:0").model_copy(
+            update={"from_user": admin}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=history_callback),
+            session=session(),
+            settings=settings,
+        )
+
+        assert "تاریخچهٔ تیکت #۸" in Message.edit_text.await_args.args[0]
+        assert "پیام‌های ۱ تا ۲ از ۲" in Message.edit_text.await_args.args[0]
+        assert headers.await_count == 2
+        assert "پیام کاربر" in headers.await_args_list[0].kwargs["text"]
+        assert "پاسخ پشتیبانی" in headers.await_args_list[1].kwargs["text"]
+        assert copied.await_count == 2
+        assert copied.await_args_list[0].kwargs == {
+            "chat_id": 999,
+            "from_chat_id": 777,
+            "message_id": 301,
+            "reply_to_message_id": 501,
+            "reply_markup": keyboards.support_history_message_kb(8, 301),
+        }
+        assert copied.await_args_list[1].kwargs == {
+            "chat_id": 999,
+            "from_chat_id": 999,
+            "message_id": 202,
+            "reply_to_message_id": 502,
+            "reply_markup": None,
+        }
 
     asyncio.run(run())
 
@@ -1230,7 +1411,7 @@ def test_support_block_requires_admin_and_blocks_ticket_creation(dispatcher, tel
         )
         toggle.assert_awaited_once_with(admin_session, 777, admin_id)
         edit_markup.assert_awaited_once_with(
-            reply_markup=keyboards.support_reply_kb(900, 777, True)
+            reply_markup=keyboards.support_ticket_detail_kb(900, "open", 777, True)
         )
 
         monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=True))
@@ -1249,6 +1430,386 @@ def test_support_block_requires_admin_and_blocks_ticket_creation(dispatcher, tel
         CallbackQuery.answer.assert_awaited_with(texts.SUPPORT_USER_BLOCKED, show_alert=True)
         assert (
             await dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777).get_state() is None
+        )
+
+    asyncio.run(run())
+
+
+def test_block_action_keeps_closed_ticket_controls(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    monkeypatch.setattr(profile.support_repo, "toggle_block", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        profile.support_repo,
+        "get_ticket",
+        AsyncMock(
+            return_value=SimpleNamespace(id=900, user_id=777, status="closed")
+        ),
+    )
+    edit_markup = AsyncMock()
+    monkeypatch.setattr(Message, "edit_reply_markup", edit_markup)
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+    admin = User(id=999, is_bot=False, first_name="Admin")
+
+    async def run():
+        admin_callback = callback("support:block:900").model_copy(
+            update={"from_user": admin}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=admin_callback),
+            session=session(),
+            settings=settings,
+        )
+
+        edit_markup.assert_awaited_once_with(
+            reply_markup=keyboards.support_ticket_detail_kb(900, "closed", 777, True)
+        )
+
+    asyncio.run(run())
+
+
+def test_support_close_ticket_requires_admin_and_closes(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    ticket_id = 900
+    closed = AsyncMock(return_value=SimpleNamespace(id=ticket_id, status="closed"))
+    edit_markup = AsyncMock()
+    send_message = AsyncMock()
+    monkeypatch.setattr(Message, "edit_reply_markup", edit_markup)
+    monkeypatch.setattr(bot, "send_message", send_message)
+    monkeypatch.setattr(
+        profile.support_repo,
+        "get_ticket",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=ticket_id, user_id=777, status="open", category="bug"
+            )
+        ),
+    )
+    monkeypatch.setattr(profile.support_repo, "close_ticket", closed)
+    monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        profile.support_repo, "first_user_message_id", AsyncMock(return_value=101)
+    )
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+
+    async def run():
+        unauthorized = callback("support:close:900")
+        admin_session = session()
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=unauthorized),
+            session=admin_session,
+            settings=settings,
+        )
+        CallbackQuery.answer.assert_awaited_with(texts.SUPPORT_REPLY_UNAUTHORIZED, show_alert=True)
+        closed.assert_not_awaited()
+
+        admin_user = User(id=999, is_bot=False, first_name="Admin")
+        admin_chat = Chat(id=999, type="private")
+        admin_screen = message("ticket").model_copy(update={"chat": admin_chat})
+        admin_callback = callback("support:close:900").model_copy(
+            update={"from_user": admin_user, "message": admin_screen}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=2, callback_query=admin_callback),
+            session=admin_session,
+            settings=settings,
+        )
+        closed.assert_not_awaited()
+        edit_markup.assert_awaited_once_with(
+            reply_markup=keyboards.support_close_confirm_kb(ticket_id)
+        )
+
+        confirm_callback = callback("support:close_confirm:900").model_copy(
+            update={"from_user": admin_user, "message": admin_screen}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=3, callback_query=confirm_callback),
+            session=admin_session,
+            settings=settings,
+        )
+        closed.assert_not_awaited()
+        admin_state = dispatcher.fsm.get_context(bot=bot, chat_id=999, user_id=999)
+        assert await admin_state.get_state() == profile.SupportClose.waiting_for_comment.state
+        assert Message.edit_text.await_args.args[0] == texts.SUPPORT_CLOSE_COMMENT_PROMPT
+        assert Message.edit_text.await_args.kwargs["reply_markup"] == (
+            keyboards.support_close_comment_kb(ticket_id)
+        )
+
+        skip_callback = callback("support:close_skip:900").model_copy(
+            update={"from_user": admin_user, "message": admin_screen}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=4, callback_query=skip_callback),
+            session=admin_session,
+            settings=settings,
+        )
+        closed.assert_awaited_once_with(admin_session, ticket_id, 999)
+        assert edit_markup.await_count == 1
+        send_message.assert_awaited_once_with(
+            chat_id=777,
+            text=texts.SUPPORT_TICKET_CLOSED_NOTICE.format(
+                ticket_id="۹۰۰", category=texts.SUPPORT_CATEGORIES["bug"]
+            ),
+            reply_markup=keyboards.support_user_reply_kb(ticket_id, status="closed"),
+            reply_parameters=ReplyParameters(
+                message_id=101, allow_sending_without_reply=True
+            ),
+        )
+
+    asyncio.run(run())
+
+
+def test_admin_close_comment_is_sent_as_reply_to_original_request(
+    dispatcher, telegram, monkeypatch
+):
+    bot, _replies = telegram
+    ticket_id = 900
+    ticket = SimpleNamespace(
+        id=ticket_id, user_id=777, status="open", category="bug"
+    )
+    copied = AsyncMock()
+    sent = AsyncMock()
+    edit_text = AsyncMock()
+    monkeypatch.setattr(bot, "copy_message", copied)
+    monkeypatch.setattr(bot, "send_message", sent)
+    monkeypatch.setattr(bot, "edit_message_text", edit_text)
+    monkeypatch.setattr(profile.support_repo, "get_ticket", AsyncMock(return_value=ticket))
+    monkeypatch.setattr(profile.support_repo, "first_user_message_id", AsyncMock(return_value=101))
+    record_message = AsyncMock()
+    closed = AsyncMock(return_value=ticket)
+    monkeypatch.setattr(profile.support_repo, "record_message", record_message)
+    monkeypatch.setattr(profile.support_repo, "close_ticket", closed)
+    monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+    admin = User(id=999, is_bot=False, first_name="Admin")
+    admin_chat = Chat(id=999, type="private")
+    admin_screen = message("ticket").model_copy(update={"chat": admin_chat})
+    database = session()
+
+    async def run():
+        close_callback = callback("support:close:900").model_copy(
+            update={"from_user": admin, "message": admin_screen}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=close_callback),
+            session=database,
+            settings=settings,
+        )
+        confirm_callback = callback("support:close_confirm:900").model_copy(
+            update={"from_user": admin, "message": admin_screen}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=2, callback_query=confirm_callback),
+            session=database,
+            settings=settings,
+        )
+
+        close_state = dispatcher.fsm.get_context(bot=bot, chat_id=999, user_id=999)
+        assert await close_state.get_state() == profile.SupportClose.waiting_for_comment.state
+        final_comment = Message(
+            message_id=303,
+            date=datetime(2026, 12, 2, tzinfo=timezone.utc),
+            chat=admin_chat,
+            from_user=admin,
+            text="مشکل پیگیری و برطرف شد.",
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=3, message=final_comment),
+            session=database,
+            settings=settings,
+        )
+
+        copied.assert_awaited_once_with(
+            chat_id=777,
+            from_chat_id=999,
+            message_id=303,
+            reply_parameters=ReplyParameters(
+                message_id=101, allow_sending_without_reply=True
+            ),
+        )
+        record_message.assert_awaited_once_with(
+            database, ticket_id, 999, "admin_reply", source_message_id=303
+        )
+        closed.assert_awaited_once()
+        sent.assert_awaited_once_with(
+            chat_id=777,
+            text=texts.SUPPORT_TICKET_CLOSED_NOTICE.format(
+                ticket_id="۹۰۰", category=texts.SUPPORT_CATEGORIES["bug"]
+            ),
+            reply_markup=keyboards.support_user_reply_kb(ticket_id, status="closed"),
+            reply_parameters=ReplyParameters(
+                message_id=101, allow_sending_without_reply=True
+            ),
+        )
+        assert await close_state.get_state() is None
+
+    asyncio.run(run())
+
+
+def test_support_reopen_ticket_resolved(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    ticket_id = 900
+    reopened = AsyncMock(return_value=SimpleNamespace(id=ticket_id, status="open"))
+    edit_markup = AsyncMock()
+    monkeypatch.setattr(Message, "edit_reply_markup", edit_markup)
+    monkeypatch.setattr(
+        profile.support_repo,
+        "get_ticket",
+        AsyncMock(return_value=SimpleNamespace(id=ticket_id, user_id=777, status="resolved")),
+    )
+    monkeypatch.setattr(profile.support_repo, "reopen_ticket", reopened)
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+
+    async def run():
+        user = User(id=777, is_bot=False, first_name="Reader")
+        user_session = session()
+        user_callback = callback("support:reopen:900").model_copy(
+            update={"from_user": user}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=user_callback),
+            session=user_session,
+            settings=settings,
+        )
+        reopened.assert_awaited_once_with(user_session, ticket_id, 777)
+        edit_markup.assert_awaited_once_with(
+            reply_markup=keyboards.support_user_reply_kb(ticket_id, status="open")
+        )
+
+    asyncio.run(run())
+
+
+def test_admin_reopen_notifies_ticket_owner(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    ticket_id = 900
+    send_message = AsyncMock()
+    monkeypatch.setattr(bot, "send_message", send_message)
+    monkeypatch.setattr(
+        profile.support_repo,
+        "get_ticket",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=ticket_id, user_id=777, status="closed", category="bug"
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        profile.support_repo, "reopen_ticket", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
+    settings = Settings(
+        bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
+        admin_telegram_ids="999",
+    )
+    admin = User(id=999, is_bot=False, first_name="Admin")
+
+    async def run():
+        admin_callback = callback("support:reopen:900").model_copy(
+            update={"from_user": admin}
+        )
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=admin_callback),
+            session=session(),
+            settings=settings,
+        )
+
+        send_message.assert_awaited_once_with(
+            chat_id=777,
+            text=texts.SUPPORT_TICKET_REOPENED.format(ticket_id="۹۰۰"),
+            reply_markup=keyboards.support_user_reply_kb(ticket_id),
+        )
+
+    asyncio.run(run())
+
+
+def test_stale_user_reply_button_becomes_reopen_action(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    ticket_id = 900
+    edit_markup = AsyncMock()
+    monkeypatch.setattr(Message, "edit_reply_markup", edit_markup)
+    monkeypatch.setattr(
+        profile.support_repo,
+        "get_ticket",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=ticket_id, user_id=777, status="resolved", category="question"
+            )
+        ),
+    )
+    monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
+
+    async def run():
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=callback("support:continue:900")),
+            session=session(),
+        )
+
+        CallbackQuery.answer.assert_awaited_with(texts.SUPPORT_TICKET_NOT_OPEN, show_alert=True)
+        edit_markup.assert_awaited_once_with(
+            reply_markup=keyboards.support_user_reply_kb(ticket_id, status="resolved")
+        )
+
+    asyncio.run(run())
+
+
+def test_auto_resolved_ticket_notifies_owner_after_commit(telegram, monkeypatch):
+    bot, _replies = telegram
+    database = session()
+
+    class SessionPool:
+        def __call__(self):
+            return self
+
+        async def __aenter__(self):
+            return database
+
+        async def __aexit__(self, *_args):
+            return False
+
+    async def send_message(**kwargs):
+        assert database.commit.await_count == 1
+        return kwargs
+
+    send_message_mock = AsyncMock(side_effect=send_message)
+    monkeypatch.setattr(bot, "send_message", send_message_mock)
+    monkeypatch.setattr(
+        scheduler.support_repo,
+        "auto_close_stale_tickets",
+        AsyncMock(return_value=[(8, 777, "bug")]),
+    )
+
+    async def run():
+        resolved = await scheduler.auto_close_stale_tickets_once(bot, SessionPool())
+
+        assert resolved == 1
+        send_message_mock.assert_awaited_once_with(
+            chat_id=777,
+            text=texts.SUPPORT_TICKET_RESOLVED_NOTICE.format(
+                ticket_id="۸", category=texts.SUPPORT_CATEGORIES["bug"]
+            ),
+            reply_markup=keyboards.support_user_reply_kb(8, status="resolved"),
         )
 
     asyncio.run(run())

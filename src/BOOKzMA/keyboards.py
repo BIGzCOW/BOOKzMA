@@ -34,6 +34,9 @@ def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboa
         "mesbak:exit",
         "rem_del:",
         "support:block:",
+        "support:close:",
+        "support:close_confirm:",
+        "support:close_skip:",
     )
     success_prefixes = (
         "account_restore",
@@ -58,6 +61,7 @@ def _btn(text: str, data: str, style: ButtonStyle | None = None) -> InlineKeyboa
         "read",
         "support:continue:",
         "support:reply:",
+        "support:reopen:",
         "support:ticket",
         "admin:backup_now",
         "admin:freeze:confirm:",
@@ -409,10 +413,19 @@ def support_cancel_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[_btn("لغو", "home")]])
 
 
-def support_reply_kb(ticket_id: int, user_id: int, blocked: bool) -> InlineKeyboardMarkup:
+def support_reply_kb(
+    ticket_id: int,
+    user_id: int,
+    blocked: bool,
+    source_message_id: int | None = None,
+) -> InlineKeyboardMarkup:
+    reply_callback = f"support:reply:{ticket_id}"
+    if source_message_id is not None:
+        reply_callback = f"{reply_callback}:{source_message_id}"
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_btn("↩️ پاسخ به کاربر", f"support:reply:{ticket_id}")],
+            [_btn("↩️ پاسخ به کاربر", reply_callback)],
+            [_btn("🔒 بستن تیکت", f"support:close:{ticket_id}", ButtonStyle.DANGER)],
             [
                 _btn(
                     "🔓 رفع مسدودی" if blocked else "⛔ مسدودکردن کاربر",
@@ -424,9 +437,192 @@ def support_reply_kb(ticket_id: int, user_id: int, blocked: bool) -> InlineKeybo
     )
 
 
-def support_user_reply_kb(ticket_id: int) -> InlineKeyboardMarkup:
+def support_user_reply_kb(ticket_id: int, status: str = "open") -> InlineKeyboardMarkup:
+    if status == "open":
+        buttons = [_btn("↩️ پاسخ به پشتیبانی", f"support:continue:{ticket_id}")]
+    else:
+        buttons = [_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
+
+
+def support_category_kb() -> InlineKeyboardMarkup:
+    rows = _chunk(
+        [
+            _btn(label, f"support:category:{slug}")
+            for slug, label in texts.SUPPORT_CATEGORIES.items()
+        ],
+        2,
+    )
+    rows.append([_btn("🔙 انصراف", "home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_admin_tickets_kb(
+    tickets: list,
+    status_filter: str = "open",
+    page: int = 0,
+    page_count: int = 1,
+    counts: dict[str, int] | None = None,
+) -> InlineKeyboardMarkup:
+    counts = counts or {}
+    filters = (
+        ("open", "باز"),
+        ("resolved", "حل‌شده"),
+        ("closed", "بسته"),
+        ("all", "همه"),
+    )
+    rows = [
+        [
+            _btn(
+                f"{label} ({fa(counts.get(key, 0) if key != 'all' else sum(counts.values()))})",
+                f"support:admin:tickets:{key}:0",
+                ButtonStyle.PRIMARY if status_filter == key else None,
+            )
+            for key, label in filters[:2]
+        ],
+        [
+            _btn(
+                f"{label} ({fa(counts.get(key, 0) if key != 'all' else sum(counts.values()))})",
+                f"support:admin:tickets:{key}:0",
+                ButtonStyle.PRIMARY if status_filter == key else None,
+            )
+            for key, label in filters[2:]
+        ],
+    ]
+    status_labels = {"open": "باز", "resolved": "حل‌شده", "closed": "بسته"}
+    rows.extend(
+        [
+            _btn(
+                f"#{fa(ticket.id)} · {status_labels.get(ticket.status, ticket.status)} · "
+                f"{texts.SUPPORT_CATEGORIES.get(ticket.category or '', 'بدون دسته‌بندی')}",
+                f"support:admin:ticket:{ticket.id}:{status_filter}:{page}",
+            )
+        ]
+        for ticket in tickets
+    )
+    if page_count > 1:
+        navigation = []
+        if page > 0:
+            navigation.append(
+                _btn("صفحهٔ قبل", f"support:admin:tickets:{status_filter}:{page - 1}")
+            )
+        if page + 1 < page_count:
+            navigation.append(
+                _btn("صفحهٔ بعد", f"support:admin:tickets:{status_filter}:{page + 1}")
+            )
+        rows.append(navigation)
+    rows.append([_btn("🏠 منوی اصلی", "home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_ticket_detail_kb(
+    ticket_id: int,
+    status: str,
+    user_id: int,
+    blocked: bool,
+    status_filter: str = "open",
+    page: int = 0,
+) -> InlineKeyboardMarkup:
+    if status == "open":
+        rows = [[_btn("↩️ پاسخ به کاربر", f"support:reply:{ticket_id}")]]
+        rows.append([_btn("🔒 بستن تیکت", f"support:close:{ticket_id}", ButtonStyle.DANGER)])
+    else:
+        rows = [
+            [_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]
+        ]
+    rows.append(
+        [
+            _btn(
+                "🔓 رفع مسدودی" if blocked else "⛔ مسدودکردن کاربر",
+                f"support:block:{ticket_id}",
+                ButtonStyle.SUCCESS if blocked else ButtonStyle.DANGER,
+            )
+        ]
+    )
+    rows.append(
+        [
+            _btn(
+                "🧾 دیدن پیام‌های تیکت",
+                f"support:admin:history:{ticket_id}:{status_filter}:{page}:0",
+            )
+        ]
+    )
+    rows.append(
+        [_btn("🔙 بازگشت به لیست", f"support:admin:tickets:{status_filter}:{page}")]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_ticket_history_kb(
+    ticket_id: int,
+    status_filter: str,
+    ticket_page: int,
+    history_page: int,
+    page_count: int,
+) -> InlineKeyboardMarkup:
+    rows = []
+    navigation = []
+    if history_page > 0:
+        navigation.append(
+            _btn(
+                "صفحهٔ قبل",
+                f"support:admin:history:{ticket_id}:{status_filter}:"
+                f"{ticket_page}:{history_page - 1}",
+            )
+        )
+    if history_page + 1 < page_count:
+        navigation.append(
+            _btn(
+                "صفحهٔ بعد",
+                f"support:admin:history:{ticket_id}:{status_filter}:"
+                f"{ticket_page}:{history_page + 1}",
+            )
+        )
+    if navigation:
+        rows.append(navigation)
+    rows.append(
+        [
+            _btn(
+                "🔙 بازگشت به تیکت",
+                f"support:admin:ticket:{ticket_id}:{status_filter}:{ticket_page}",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def support_history_message_kb(ticket_id: int, source_message_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[_btn("↩️ پاسخ به پشتیبانی", f"support:continue:{ticket_id}")]]
+        inline_keyboard=[
+            [
+                _btn(
+                    "↩️ پاسخ به این پیام",
+                    f"support:reply:{ticket_id}:{source_message_id}",
+                )
+            ]
+        ]
+    )
+
+
+def support_close_confirm_kb(ticket_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn("تأیید بستن", f"support:close_confirm:{ticket_id}", ButtonStyle.DANGER),
+                _btn("انصراف", f"support:close_cancel:{ticket_id}"),
+            ]
+        ]
+    )
+
+
+def support_close_comment_kb(ticket_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn("بستن بدون کامنت", f"support:close_skip:{ticket_id}", ButtonStyle.DANGER),
+                _btn("انصراف", f"support:close_cancel:{ticket_id}"),
+            ]
+        ]
     )
 
 
@@ -436,6 +632,7 @@ def admin_kb() -> InlineKeyboardMarkup:
             [_btn("📊 آمار بات", "admin:stats"), _btn("💾 بکاپ", "admin:backup")],
             [_btn("📣 پیام همگانی", "admin:broadcast")],
             [_btn("🎁 هدیهٔ فریز", "admin:freeze:gift")],
+            [_btn("🎫 مدیریت تیکت‌ها", "support:admin:tickets")],
         ]
     )
 

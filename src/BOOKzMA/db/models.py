@@ -92,21 +92,28 @@ class UserBook(Base):
 class SupportTicket(Base):
     __tablename__ = "support_tickets"
     __table_args__ = (
-        CheckConstraint("status IN ('open', 'closed')", name="ck_support_ticket_status"),
+        CheckConstraint(
+            "status IN ('open', 'resolved', 'closed')", name="ck_support_ticket_status"
+        ),
         Index("ix_support_tickets_user_status", "user_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
+    category: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SupportEvent(Base):
     __tablename__ = "support_events"
     __table_args__ = (
-        CheckConstraint("kind IN ('user_message', 'admin_reply')", name="ck_support_event_kind"),
+        CheckConstraint(
+            "kind IN ('user_message', 'admin_reply', 'status_change')",
+            name="ck_support_event_kind",
+        ),
         Index("ix_support_events_created_at", "created_at"),
         Index("ix_support_events_ticket_id", "ticket_id"),
     )
@@ -115,6 +122,7 @@ class SupportEvent(Base):
     ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id", ondelete="CASCADE"))
     actor_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(24))
+    source_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

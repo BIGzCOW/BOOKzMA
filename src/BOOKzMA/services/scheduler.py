@@ -17,9 +17,10 @@ from BOOKzMA import keyboards, texts
 from BOOKzMA.db.models import User, WeeklySummaryDelivery
 from BOOKzMA.repositories import readings, streak_freezes, weekly_deliveries
 from BOOKzMA.repositories import reminders as reminders_repo
+from BOOKzMA.repositories import support as support_repo
 from BOOKzMA.services.reminder_cleanup import process_pending, request_cleanup
 from BOOKzMA.services.streak import displayed_streak
-from BOOKzMA.utils import local_now
+from BOOKzMA.utils import fa, local_now
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,9 @@ MAX_ATTEMPTS_PER_DAY = 3
 WEEKLY_PROMPT_HOUR = 9  # 9 AM local time
 WEEKLY_MAX_LATE = timedelta(hours=6)  # prompt within 6 hours of window
 MAX_DELIVERY_ATTEMPTS = 3
+
+# تیکت‌های بدون فعالیت بیش از این روز به حالت resolved تبدیل می‌شوند
+AUTO_CLOSE_DAYS = 7
 
 # Pre-compute the hour threshold for the prompt window
 WEEKLY_WINDOW_END_HOUR = WEEKLY_PROMPT_HOUR + int(WEEKLY_MAX_LATE.total_seconds() / 3600)
@@ -297,3 +301,45 @@ async def _process_user_weekly_prompt(
     from BOOKzMA.repositories.analytics import upsert_insight_usage
 
     await upsert_insight_usage(session, now_utc.date(), "weekly", prompts_sent=1)
+
+
+async def auto_close_stale_tickets_once(
+    bot: Bot, session_pool: async_sessionmaker[AsyncSession]
+) -> int:
+    async with session_pool() as session:
+        resolved = await support_repo.auto_close_stale_tickets(
+            session, days=AUTO_CLOSE_DAYS
+        )
+        await session.commit()
+    for ticket_id, user_id, category in resolved:
+        try:
+            await bot.send_message(
+                chat_id=user_id,
+                text=texts.SUPPORT_TICKET_RESOLVED_NOTICE.format(
+                    ticket_id=fa(ticket_id),
+                    category=texts.SUPPORT_CATEGORIES.get(
+                        category or "", "بدون دسته‌بندی"
+                    ),
+                ),
+                reply_markup=keyboards.support_user_reply_kb(ticket_id, status="resolved"),
+            )
+        except TelegramAPIError:
+            log.warning("could not notify owner about resolved support ticket %s", ticket_id)
+    return len(resolved)
+
+
+async def auto_close_loop(
+    bot: Bot, session_pool: async_sessionmaker[AsyncSession]
+) -> None:
+    """Resolve open tickets with no activity for AUTO_CLOSE_DAYS."""
+    log.info("auto-close loop started")
+    while True:
+        try:
+            resolved_count = await auto_close_stale_tickets_once(bot, session_pool)
+            if resolved_count:
+                log.info("auto-closed %d stale tickets to resolved", resolved_count)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("auto-close loop failed")
+        await asyncio.sleep(CHECK_EVERY)

@@ -32,6 +32,46 @@ def _user_id() -> int:
     return 4_500_000_000_000_000_000 + random.randrange(1_000_000_000)
 
 
+def test_support_message_reference_persists_and_cascades_with_account():
+    async def run_test() -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        pool = async_sessionmaker(engine, expire_on_commit=False)
+        user_id = _user_id()
+        try:
+            async with pool.begin() as session:
+                session.add(User(id=user_id))
+            async with pool.begin() as session:
+                ticket = SupportTicket(user_id=user_id, category="bug")
+                session.add(ticket)
+                await session.flush()
+                event = SupportEvent(
+                    ticket_id=ticket.id,
+                    actor_id=user_id,
+                    kind="user_message",
+                    source_message_id=12345,
+                )
+                session.add(event)
+                await session.flush()
+                event_id = event.id
+
+            async with pool() as session:
+                event = await session.get(SupportEvent, event_id)
+                assert event is not None
+                assert event.source_message_id == 12345
+
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+
+            async with pool() as session:
+                assert await session.get(SupportEvent, event_id) is None
+        finally:
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+            await engine.dispose()
+
+    asyncio.run(run_test())
+
+
 def test_multiple_page_logs_same_day_are_idempotent_per_message_and_mark_reading():
     async def run_test() -> None:
         engine = create_async_engine(TEST_DATABASE_URL)
