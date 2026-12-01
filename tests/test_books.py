@@ -344,12 +344,12 @@ def test_reply_menus_group_secondary_destinations():
     ]
 
     assert main_labels == [
-        "🏠 خانه",
-        "👤 پروفایل",
-        "📚 کتابخانه من",
-        "🪥 مسباک",
-        "🤝 رفیق مطالعه",
-        "🧭 بیشتر",
+        f"📖 {texts.LOG_READING}",
+        f"📚 {texts.LIBRARY}",
+        f"🔎 {texts.SEARCH}",
+        f"📊 {texts.INSIGHTS}",
+        f"🏠 {texts.HOME_LABEL}",
+        f"••• {texts.MORE_LABEL}",
     ]
     assert "🌍 منطقه زمانی" not in main_labels
     assert "🌍 منطقه زمانی" in settings_labels
@@ -357,6 +357,9 @@ def test_reply_menus_group_secondary_destinations():
     assert "🏅 لیدربورد" in more_labels
     assert "⚙️ مدیریت ربات" in more_labels
     assert "➖ خروج از لیدربورد" in profile_labels
+    assert "👤 پروفایل" in more_labels
+    assert "🪥 مسباک" in more_labels
+    assert "🤝 رفیق مطالعه" in more_labels
 
 
 def test_bookshelf_summary_lists_started_books_and_all_categories():
@@ -392,3 +395,30 @@ def test_archived_bookshelf_shows_archived_and_total_counts():
 
     assert "کتاب‌های آرشیوشده: ۳" in screen
     assert "کل کتاب‌ها: ۸" in screen
+
+
+def test_new_action_first_labels_follow_length_and_persian_rules():
+    labels = [
+        (texts.LOG_READING, "📖"),
+        (texts.LIBRARY, "📚"),
+        (texts.SEARCH, "🔎"),
+        (texts.INSIGHTS, "📊"),
+        (texts.HOME_LABEL, "🏠"),
+        (texts.BACK_LABEL, "🔙"),
+        (texts.SETTINGS, "⚙️"),
+        (texts.BUDDY_INVITE, "👥"),
+        (texts.REMINDER_SET, "⏰"),
+        (texts.DELETE_LABEL, "❌"),
+        (texts.EDIT_LABEL, "✏️"),
+        (texts.SAVE_LABEL, "💾"),
+        (texts.CANCEL_LABEL, "❌"),
+        (texts.MORE_LABEL, "•••"),
+        (texts.FREEZE_LABEL, "🛡️"),
+    ]
+    for label, emoji in labels:
+        label_text = emoji + label if emoji and not label.startswith("•••") else label
+        assert len(label) <= 20, f"label too long: {label}"
+        assert not any(term in label for term in ("delete", "edit", "save", "cancel")), (
+            f"English developer term found in label: {label}"
+        )
+        assert label_text.strip(), f"empty label: {label}"

@@ -21,6 +21,9 @@ def test_polling_does_not_override_uvicorn_signal_handlers(monkeypatch):
         async def set_my_commands(self, *args, **kwargs):
             return None
 
+        async def set_chat_menu_button(self, menu_button=None):
+            pass
+
     async def idle_loop(*args):
         await asyncio.Event().wait()
 

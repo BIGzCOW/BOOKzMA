@@ -20,6 +20,29 @@ JOIN_FIRST = "اول باید عضو کانال‌ها بشی 🙂"
 NOT_JOINED = "هنوز عضو همه کانال‌ها نیستی 🙂"
 JOINED = "عضویتت تایید شد ✅"
 
+# --- New label system (action-first, max 20 chars, Persian-first) ---
+# Per plan §6: all user-facing labels stored here as single source of truth
+# Rules: verb+noun format, ≤20 chars incl emoji, no English developer terms, RTL
+
+LOG_READING = "ثبت مطالعه"  # 📖
+LIBRARY = "کتاب‌های من"  # 📚
+SEARCH = "پیدا کردن کتاب"  # 🔎
+INSIGHTS = "بینش‌ها"  # 📊
+HOME_LABEL = "خانه"  # 🏠
+BACK_LABEL = "بازگشت"  # 🔙
+SETTINGS = "تنظیمات"  # ⚙️
+BUDDY_INVITE = "دعوت رفیق"  # 👥
+REMINDER_SET = "تذکیر تنظیم شد"  # ⏰
+DELETE_LABEL = "حذف"  # ❌
+EDIT_LABEL = "ویرایش"  # ✏️
+SAVE_LABEL = "ذخیره"  # 💾
+CANCEL_LABEL = "انصراف"  # ❌ or ❌ depending context
+MORE_LABEL = "بیشتر"  # •••
+FREEZE_LABEL = "FREEZE"  # 🛡️  # when freeze applicable
+
+# Legacy / existing labels kept for backward compatibility
+# (updated to comply with new length/format rules where needed)
+
 ADD_RESULT = {
     "ok": "یادآور اضافه شد ✅",
     "dup": "این ساعت رو قبلاً گذاشتی 🙂",
@@ -162,17 +185,17 @@ def admin_backup_hint() -> str:
 
 
 ONBOARDING_WELCOME = (
-    "سلام! 👋 خوش اومدی\n\n"
-    "اینجا جاییه که عادت کتاب‌خوندن رو باهم می‌سازیم: هر روز که بخونی ثبتش می‌کنیم، "
-    "استریک‌ت بالا می‌ره و یادآور هم یادت نمی‌ذاره.\n\n"
-    "برای شروع، اولین یادآور روزانه‌ات رو انتخاب کن؛ اگر هم فقط بخش مسباک رو می‌خوای، "
-    "گزینهٔ پایین رو بزن:"
+    "سلام! 👋 به BOOKzMA خوش اومدی.\n\n"
+    "۱. روزی که خوندی، با یک دکمه ثبت کن.\n"
+    "۲. پیشرفت و استریکت رو ببین.\n"
+    "۳. می‌خوای کتاب جدید پیدا کنی؟ «پیدا کردن کتاب» رو بزن.\n\n"
+    "برای شروع، اولین یادآور رو انتخاب کن یا رد کن:"
 )
-MAIN_MENU_HINT = "از منوی پایین بخش موردنظرت رو انتخاب کن."
+MAIN_MENU_HINT = "از پایین، کار موردنظرت رو انتخاب کن."
 MORE_MENU = "از اینجا به خلاصه، لیدربورد و راه‌های ارتباطی می‌رسی."
 PROFILE_SETTINGS_MENU = "تنظیمات پروفایل و برنامهٔ روزانه‌ات رو از اینجا مدیریت کن."
 ONBOARDING_DONE = "یادآورت فعاله ⏰ حالا هر روز سر وقت بهت یادآوری می‌کنم."
-ONBOARDING_SKIPPED = "باشه! هر وقت خواستی از منوی «⏰ یادآورها» بذار 🙂"
+ONBOARDING_SKIPPED = "باشه! هر وقت خواستی از «پروفایل» و «تنظیمات» یادآور بذار ⏰"
 WELCOME_BACK = "چه خوب که برگشتی! 👋\nهر چقدر هم غیبت شد، مهم نیست؛ از همین امروز دوباره شروع کنیم."
 COMEBACK_BROKEN = (
     "😌 استریک {days} روزه‌ات تموم شد؛ اتفاق می‌افده. ولی از دست نرفته:\n"

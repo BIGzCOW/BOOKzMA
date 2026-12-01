@@ -7,7 +7,11 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
-from aiogram.types import BotCommand, BotCommandScopeChat
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    MenuButtonCommands,
+)
 
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers import get_router
@@ -89,6 +93,7 @@ async def start_bot(
         await bot.set_my_commands(COMMANDS)
         for admin_id in settings.admin_ids:
             await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=admin_id))
+        await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
     except TelegramAPIError as exc:
         log.warning("set_my_commands failed (%s), continuing", type(exc).__name__)
     polling_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
