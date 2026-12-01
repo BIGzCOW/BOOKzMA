@@ -25,6 +25,7 @@ async def reindex_catalog(settings: CatalogSettings) -> tuple[int, int]:
         timeout=settings.meili_timeout_seconds,
     )
     try:
+        await meilisearch.delete_index()
         await meilisearch.ensure_index()
         changed = await sync_once(
             session_pool,
