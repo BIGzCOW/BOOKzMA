@@ -329,6 +329,36 @@ def test_navigation_is_not_consumed_by_the_book_form(dispatcher, telegram, text,
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    "update_builder,expected_reply",
+    [
+        pytest.param(
+            lambda: Update(update_id=1, message=message("💚 حمایت از پروژه")),
+            "answer",
+            id="menu-text",
+        ),
+        pytest.param(
+            lambda: Update(update_id=2, callback_query=callback("support")),
+            "edit_text",
+            id="callback",
+        ),
+    ],
+)
+def test_support_screen_renders(dispatcher, telegram, update_builder, expected_reply):
+    """بدنهٔ واقعی هندلر اجرا می‌شود؛ نه فقط مسیریابی (catch: texts.support())."""
+    bot, replies = telegram
+    settings = Settings(bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi")
+
+    async def run():
+        await dispatcher.feed_update(bot, update_builder(), settings=settings)
+
+    asyncio.run(run())
+    if expected_reply == "answer":
+        replies.assert_awaited_once()
+    else:
+        Message.edit_text.assert_awaited_once()
+
+
 def test_unknown_command_is_not_saved_as_a_book_title(dispatcher, telegram):
     bot, _ = telegram
 
