@@ -127,3 +127,20 @@ to CI later (owner decision): an `alembic downgrade` round-trip step and a conta
 - `docs/ROADMAP.md`: I-01, I-02, I-04–I-11 moved from «ایده» to «برنامه‌ریزی‌شده».
 - Implementation (Phase D) remains gated on: stabilization completion + owner approval of the
   spec + approval of new dependencies (Pillow, arabic-reshaper, python-bidi, Vazirmatn font).
+
+## Update 2026-12-01 — branch `feat/b02-meilisearch-finalization`
+
+A fresh isolated branch was created from `origin/main`; no production or private configuration was accessed and no destructive database command was run.
+
+Validated on the local disposable PostgreSQL 16 database (`bookzma_test`):
+
+- `alembic upgrade head` completed through revision `0028`.
+- Focused Meilisearch/catalog suite: **83 passed**.
+- Focused lint: all checks passed.
+- The existing outbox/reconcile and full-sync/acknowledge PostgreSQL tests passed.
+
+This update did not change application code. The remaining B-02 checks are:
+
+- end-to-end `reindex_catalog` count verification on PostgreSQL with the real catalog corpus;
+- relevance and latency benchmark against the real read-only SQLite source;
+- Docker/developer launcher and production path/deployment sign-off by the owner.

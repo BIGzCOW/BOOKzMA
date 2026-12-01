@@ -80,8 +80,9 @@ B-02 (ارتقای سرچ با Meilisearch در حال پیاده‌سازی؛ F
 - [x] Meilisearch v1.56.1 settings، search/task API و Article search روی instance موقت محلی اعتبارسنجی شدند.
 - [x] مجموعهٔ ۵۱ سناریوی synthetic و مقایسهٔ `frequency`/`last` اجرا شد: هر دو ۵۱/۵۱ در top-10؛ `frequency` با p95 محلی بهتر انتخاب شد. benchmark واقعی پس از دسترسی به SQLite باقی است.
 - [x] Inline فقط Article و لینک پست برمی‌گرداند و router دیگر `channel_post` ingestion ندارد.
-- [ ] تست outbox/reconcile روی PostgreSQL disposable و اجرای reindex با تطبیق شمارش end-to-end انجام شوند؛ در این workspace `TEST_DATABASE_URL` و SQLite واقعی در دسترس نبودند (CI با PostgreSQL اجرا می‌شود).
-- [x] هیچ `raw_data`، تنظیم، شناسهٔ داخلی حساس یا فایل در log پاسخ کاربر چاپ نشود (بررسی گ्रीپ تکمیل شد).
+- [x] تست outbox/reconcile روی PostgreSQL disposable در ۲۰۲۶-۱۲-۰۱ اجرا شد؛ مجموعهٔ تست‌های متمرکز کاتالوگ و Meilisearch با ۸۳ تست پاس شد و migrationهای migration chain تا 0028 نیز روی DB آزمایشی اعمال شدند.
+- [ ] اجرای reindex با تطبیق شمارش end-to-end روی PostgreSQL و corpus واقعی SQLite هنوز باقی است؛ SQLite واقعی در workspace موجود نبود.
+- [x] هیچ `raw_data`، تنظیم، شناسهٔ داخلی حساس یا فایل در log پاسخ کاربر چاپ نشود (بررسی گریپ تکمیل شد).
 - [x] `ruff check . && pytest` اجرا شده و پاس شد (۲۷۸ تست، ۴۳ skipped بدون TEST_DATABASE_URL).
 - [ ] Docker/developer launcher و راهنمای deployment برای مسیر خارجی و mount read-only هماهنگ شدند؛ production تا تأیید مالک لمس نشد.
 - [x] `BOT_GUIDE.md`, `ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/TESTING.md`, `docs/LOCAL_DEV.md`, `docs/SECURITY_PRACTICES.md`, و راهنمای Meilisearch به‌روز شدند.
