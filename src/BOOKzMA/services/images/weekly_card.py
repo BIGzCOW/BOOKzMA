@@ -6,6 +6,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from BOOKzMA.services.calendar import to_jalali as _to_jalali
 from BOOKzMA.services.images.colors import WEEKLY_CARD as C
 from BOOKzMA.services.images.colors import Color, interpolate_color
 from BOOKzMA.services.images.utils import (
@@ -49,28 +50,6 @@ def _today(summary: dict) -> date:
 
 def _digits(text) -> str:
     return str(text).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
-
-
-def _to_jalali(d: date) -> tuple[int, int, int]:
-    gy, gm, gd = d.year, d.month, d.day
-    cum = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
-    gy2 = gy + 1 if gm > 2 else gy
-    days = (
-        355666 + 365 * gy + (gy2 + 3) // 4 - (gy2 + 99) // 100
-        + (gy2 + 399) // 400 + gd + cum[gm - 1]
-    )
-    jy = -1595 + 33 * (days // 12053)
-    days %= 12053
-    jy += 4 * (days // 1461)
-    days %= 1461
-    if days > 365:
-        jy += (days - 1) // 365
-        days = (days - 1) % 365
-    if days < 186:
-        jm, jd = 1 + days // 31, 1 + days % 31
-    else:
-        jm, jd = 7 + (days - 186) // 30, 1 + (days - 186) % 30
-    return jy, jm, jd
 
 
 def _format_date_range(start: date, end: date) -> str:
