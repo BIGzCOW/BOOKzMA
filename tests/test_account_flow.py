@@ -84,13 +84,15 @@ def test_typed_word_only_accepts_exact_confirmation():
         async def answer(text, **_kwargs):
             answers.append(text)
 
-        state, _recorded = _state()
+        state, recorded = _state()
         await on_delete_word(SimpleNamespace(text="حذف حساب", answer=answer), state)
         assert answers == [texts.ACCOUNT_DELETE_BAD_WORD]
 
         answers.clear()
         await on_delete_word(SimpleNamespace(text="  حذف ", answer=answer), state)
         assert answers == [texts.ACCOUNT_DELETE_FINAL]
+        assert recorded["states"] == [DeleteAccount.waiting_confirm]
+        assert recorded["updates"] == [{"confirmed": True}]
 
     asyncio.run(run_test())
 
@@ -123,13 +125,32 @@ def test_final_confirmation_deletes_account_with_chosen_reason(monkeypatch):
             async def commit(self):
                 commits.append(True)
 
-        state, recorded = _state(data={"reason": "privacy"})
+        state, recorded = _state(data={"reason": "privacy", "confirmed": True})
         callback, _answers = _callback("account_del:go")
         await on_delete_confirm(callback, state, Session())
 
         assert calls == [(777, "privacy")]
         assert commits == [True]
         assert recorded["clears"] == 1
+
+    asyncio.run(run_test())
+
+
+def test_final_confirmation_rejects_replayed_callback_without_confirmation(monkeypatch):
+    async def run_test():
+        calls = []
+
+        async def fake_delete_account(session, user_id, reason):
+            calls.append((user_id, reason))
+
+        monkeypatch.setattr(users, "delete_account", fake_delete_account)
+        state, recorded = _state(data={"reason": "privacy"})
+        callback, answers = _callback("account_del:go")
+        await on_delete_confirm(callback, state, AsyncMock())
+
+        assert calls == []
+        assert recorded["clears"] == 0
+        assert answers == [(texts.INVALID_ACTION, True)]
 
     asyncio.run(run_test())
 

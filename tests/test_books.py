@@ -347,7 +347,6 @@ def test_reply_menus_group_secondary_destinations():
         f"📖 {texts.LOG_READING}",
         f"📚 {texts.LIBRARY}",
         f"🔎 {texts.SEARCH}",
-        f"📊 {texts.INSIGHTS}",
         f"🏠 {texts.HOME_LABEL}",
         f"••• {texts.MORE_LABEL}",
     ]

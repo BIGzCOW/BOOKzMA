@@ -17,6 +17,10 @@ router = Router()
 
 class DeleteAccount(StatesGroup):
     waiting_word = State()
+    waiting_confirm = State()
+
+
+ACCOUNT_FORM_STATES = frozenset(state.state for state in DeleteAccount.__all_states__)
 
 
 @router.message(F.text == "🗑 حذف حساب")
@@ -60,7 +64,8 @@ async def on_delete_word(message: Message, state: FSMContext) -> None:
     if _normalize(message.text) != DELETE_CONFIRM_WORD:
         await message.answer(texts.ACCOUNT_DELETE_BAD_WORD)
         return
-    await state.set_state(None)
+    await state.set_state(DeleteAccount.waiting_confirm)
+    await state.update_data(confirmed=True)
     await message.answer(
         texts.ACCOUNT_DELETE_FINAL, reply_markup=keyboards.account_delete_final_kb()
     )
@@ -76,6 +81,9 @@ async def on_delete_confirm(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession
 ) -> None:
     data = await state.get_data()
+    if not data.get("confirmed"):
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
     await state.clear()
     await users.delete_account(session, callback.from_user.id, data.get("reason"))
     await session.commit()
