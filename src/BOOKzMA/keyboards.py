@@ -106,6 +106,7 @@ def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
             [KeyboardButton(text="⚙️ تنظیمات")],
             [KeyboardButton(text=toggle_text)],
             [KeyboardButton(text="📊 بینش مطالعه")],
+            [KeyboardButton(text="👥 هم‌خوانی")],
             [KeyboardButton(text="🗑 حذف حساب")],
             [KeyboardButton(text="🏠 خانه")],
         ],
@@ -218,6 +219,8 @@ def book_detail_with_pages_kb(
         rows.append([_btn("🗄 آرشیو کتاب", f"book:archive:{book_id}")])
     note_label = "📝 دیدن یادداشت" if has_note else "📝 افزودن یادداشت"
     rows.append([_btn(note_label, f"book:note:{book_id}")])
+    rows.append([_btn("👥 هم‌خوان‌ها", f"social:readers:{book_id}")])
+    rows.append([_btn("✍️ یادداشت اجتماعی", f"social:notes:{book_id}")])
     rows.append([_btn("🔙 کتابخانه من", "books")])
     if catalog_message_id is not None:
         rows.insert(0, [_btn("📥 دریافت فایل", f"catalog:download:{catalog_message_id}")])
@@ -302,6 +305,7 @@ def profile_kb(opt_out: bool, mesbak_active: bool = False) -> InlineKeyboardMark
         ],
         [_btn("🏅 لیدربورد استریک", "leaderboard")],
         [_btn("📊 بینش مطالعه", "insights")],
+        [_btn("👥 تنظیمات هم‌خوانی", "social:profile")],
     ]
     if mesbak_active:
         rows.append([_btn("🪥 استریک مسباک", "mesbak:open")])
@@ -796,5 +800,38 @@ def insights_kb(opt_out: bool = False) -> InlineKeyboardMarkup:
             [_btn("🎁 خلاصه سال (Wrapped)", "insights:wrapped")],
             [_btn(toggle_text, "insights:weekly:toggle")],
             [_btn("🏠 منوی اصلی", "home")],
+        ]
+    )
+
+
+def social_profile_kb(discoverable: bool) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn(
+                    "روشن شدن هم‌خوانی" if not discoverable else "خاموش کردن هم‌خوانی",
+                    "social:discoverable:toggle",
+                )
+            ],
+            [_btn("پیشرفت تقریبی" if discoverable else "پیشرفت خصوصی", "social:progress:toggle")],
+            [_btn("🔙 پروفایل", "profile")],
+        ]
+    )
+
+
+def social_note_kb(book_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("✍️ یادداشت خصوصی", f"social:note:private:{book_id}")],
+            [_btn("👥 یادداشت برای هم‌خوان‌ها", f"social:note:readers:{book_id}")],
+            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
+        ]
+    )
+
+
+def social_readers_kb(book_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
         ]
     )

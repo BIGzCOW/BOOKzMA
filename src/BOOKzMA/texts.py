@@ -725,24 +725,19 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"👤 ثبت‌شده: {fa(stats['users'])}",
         f"🚀 شروع‌کننده: {fa(stats['starters'])}",
         f"🎓 آنبردینگ کامل: {fa(stats['onboarded'])}",
-        f"🆕 شروع ۷/۳۰ روزه: {fa(stats['starts_7d'])} / "
-        f"{fa(stats['starts_30d'])}",
+        f"🆕 شروع ۷/۳۰ روزه: {fa(stats['starts_7d'])} / {fa(stats['starts_30d'])}",
         f"⚪ غیرفعال ۳۰ روزه: {fa(stats['inactive_30d'])}",
         "",
         "━━━ <b>فعالیت</b> ━━━",
-        f"🟢 روزانه/هفتگی/ماهانه: {fa(stats['dau'])} / "
-        f"{fa(stats['wau'])} / {fa(stats['mau'])}",
-        f"📚 مطالعه‌کننده ۷/۳۰ روزه: {fa(stats['readers_7d'])} / "
-        f"{fa(stats['readers_30d'])}",
+        f"🟢 روزانه/هفتگی/ماهانه: {fa(stats['dau'])} / {fa(stats['wau'])} / {fa(stats['mau'])}",
+        f"📚 مطالعه‌کننده ۷/۳۰ روزه: {fa(stats['readers_7d'])} / {fa(stats['readers_30d'])}",
         f"📖 روز ثبت مطالعه ۷/۳۰ روزه: {fa(stats['reading_days_7d'])} / "
         f"{fa(stats['reading_days_30d'])}",
-        f"📄 نشست/صفحه مطالعه ۷ روزه: {fa(stats['page_sessions_7d'])} / "
-        f"{fa(stats['pages_7d'])}",
+        f"📄 نشست/صفحه مطالعه ۷ روزه: {fa(stats['page_sessions_7d'])} / {fa(stats['pages_7d'])}",
         f"📑 تنظیم تعداد صفحات ۷ روزه: {fa(stats['page_counts_set_7d'])}",
         "",
         "━━━ <b>کتابخانه</b> ━━━",
-        f"📚 فعال/تمام‌شده: {fa(stats['active_books'])} / "
-        f"{fa(stats['finished_books'])}",
+        f"📚 فعال/تمام‌شده: {fa(stats['active_books'])} / {fa(stats['finished_books'])}",
         f"🗄 آرشیوشده: {fa(stats['archived_books'])}",
         f"➕ افزوده ۷ روزه: {fa(stats['books_added_7d'])}",
         f"🗃 آرشیو/بازگردانی ۷ روزه: {fa(stats['books_archived_7d'])} / "
@@ -778,20 +773,17 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"🔁 بازگشت D1/D7/D30: {fa(stats['retention_d1'])}% / "
         f"{fa(stats['retention_d7'])}% / {fa(stats['retention_d30'])}%",
         f"🔥 دارای استریک: {fa(stats['users_with_streak'])}",
-        f"🏆 جاری/رکورد: {fa(stats['max_current_streak'])} / "
-        f"{fa(stats['max_record_streak'])} روز",
+        f"🏆 جاری/رکورد: {fa(stats['max_current_streak'])} / {fa(stats['max_record_streak'])} روز",
         f"⏰ یادآورها: {fa(stats['reminders'])}",
         f"⚠️ هشدار «استریک در خطر» ۷ روزه: {fa(stats['streak_alerts_7d'])}",
         f"🔁 کاربران با پاداش comeback: {fa(stats['comeback_users'])}",
         "",
         "━━━ <b>مسباک</b> ━━━",
         f"🪥 عضو فعال: {fa(stats['mesbak_members'])}",
-        f"📊 فعال ۷/۳۰ روزه: {fa(stats['mesbak_active_7d'])} / "
-        f"{fa(stats['mesbak_active_30d'])}",
+        f"📊 فعال ۷/۳۰ روزه: {fa(stats['mesbak_active_7d'])} / {fa(stats['mesbak_active_30d'])}",
         f"✅ تکمیل هدف ۷روزه: {fa(stats['mesbak_completed_days_7d'])} روز "
         f"({fa(stats['mesbak_completion_rate_7d'])}%)",
-        f"🛡️ فریز مطالعه/مسباک: {fa(stats['freezes_used'])} / "
-        f"{fa(stats['mesbak_freezes_used'])}",
+        f"🛡️ فریز مطالعه/مسباک: {fa(stats['freezes_used'])} / {fa(stats['mesbak_freezes_used'])}",
         "",
         "━━━ <b>رفیق و نشان</b> ━━━",
         f"🤝 جفت‌های رفیق مطالعه: {fa(stats['buddy_pairs_active'])} فعال / "
@@ -799,10 +791,8 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"🤝 جفت‌های مسباک: {fa(stats['mesbak_buddy_pairs'])} فعال "
         f"(ناشناس: {fa(stats['mesbak_random_pairs'])})",
         f"⏳ منتظر در صف رفیق مسباک: {fa(stats['mesbak_random_waiting'])}",
-        f"🎖 نشان‌ها: {fa(stats['badges_total'])} اهدا به "
-        f"{fa(stats['badge_holders'])} نفر",
-        f"🗑 حساب حذف‌شده: {fa(stats['accounts_deleted'])} / ۷ روز اخیر: "
-        f"{fa(stats['deletions_7d'])}",
+        f"🎖 نشان‌ها: {fa(stats['badges_total'])} اهدا به {fa(stats['badge_holders'])} نفر",
+        f"🗑 حساب حذف‌شده: {fa(stats['accounts_deleted'])} / ۷ روز اخیر: {fa(stats['deletions_7d'])}",
         "",
         "━━━ <b>فعالیت ۷ روز اخیر</b> ━━━",
     ]
@@ -1036,3 +1026,28 @@ mesbak_BUDDY_ALREADY = "شما از قبل رفیق مسباک هم هستین."
 mesbak_BUDDY_INACTIVE = "برای پذیرش دعوت، هر دو نفر باید عضو فعال بخش مسباک باشید."
 mesbak_BUDDY_UNAVAILABLE = "این دعوت معتبر نیست، منقضی شده یا قبلاً استفاده شده."
 mesbak_BUDDY_SELF = "نمی‌تونی دعوت خودت رو بپذیری."
+
+SOCIAL_PROFILE_MENU = "تنظیمات هم‌خوانی: پیش‌فرض همه‌چیز خصوصی است."
+SOCIAL_DISCOVERY_OFF = "هم‌خوانی خاموش است؛ هیچ‌کس نمی‌تواند این حساب را در کشف کتاب مشترک ببیند."
+SOCIAL_DISCOVERY_ON = "هم‌خوانی روشن است؛ فقط اطلاعاتی که در تنظیمات اجازه داده‌ای نمایش می‌یابد."
+SOCIAL_NO_READERS = "فعلاً هم‌خوانی برای این کتاب پیدا نشد."
+SOCIAL_ASK_NOTE = (
+    "یادداشت اجتماعی را بنویس (حداکثر ۱۵۰۰ نویسه). "
+    "برای spoiler می‌توانی ابتدای پیام بنویسی: ۱۴۲|متن یادداشت"
+)
+SOCIAL_NOTE_SAVED = "یادداشت اجتماعی ذخیره شد."
+SOCIAL_REPORT_SAVED = "گزارش ثبت شد؛ به بررسی محتوا رسیدگی می‌شود."
+SOCIAL_BLOCKED = "کاربر مسدود شد و در کشف هم‌خوان دیده نمی‌شود."
+
+
+def social_readers(title: str, readers: list[str]) -> str:
+    body = [f"👥 هم‌خوان‌های «{escape(title)}»"]
+    body.extend(readers)
+    return "\n".join(body)
+
+
+def social_reader_name(name: str | None, pages_read: int, today: bool) -> str:
+    display = escape((name or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
+    activity = "امروز خوانده" if today else "این هفته فعال بوده"
+    progress = f" — {pages_read} صفحه" if pages_read else ""
+    return f"📖 {display}\n{activity}{progress}"

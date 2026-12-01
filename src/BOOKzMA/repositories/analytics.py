@@ -16,6 +16,10 @@ from BOOKzMA.db.models import (
     PageLog,
     ReadingLog,
     Reminder,
+    ReadingNote,
+    ReadingPrivacySettings,
+    SocialBlock,
+    SocialReport,
     StreakAlert,
     StreakFreeze,
     SupportBlock,
@@ -112,6 +116,21 @@ async def dashboard(session: AsyncSession, today: date) -> dict[str, int]:
         )
         or 0,
         "reminders": await session.scalar(select(func.count()).select_from(Reminder)) or 0,
+        "social_profiles_opted_in": await session.scalar(
+            select(func.count())
+            .select_from(ReadingPrivacySettings)
+            .where(ReadingPrivacySettings.discoverable.is_(True))
+        )
+        or 0,
+        "social_notes_active": await session.scalar(
+            select(func.count()).select_from(ReadingNote).where(ReadingNote.status == "active")
+        )
+        or 0,
+        "social_blocks": await session.scalar(select(func.count()).select_from(SocialBlock)) or 0,
+        "social_reports_open": await session.scalar(
+            select(func.count()).select_from(SocialReport).where(SocialReport.status == "open")
+        )
+        or 0,
         "support_tickets_open": await session.scalar(
             select(func.count()).select_from(SupportTicket).where(SupportTicket.status == "open")
         )
@@ -604,16 +623,25 @@ async def streak_stats(session: AsyncSession) -> dict[str, int]:
 
 
 async def upsert_insight_usage(
-    session: AsyncSession, day: date, kind: str,
-    generated: int = 0, delivered: int = 0, failed: int = 0, prompts_sent: int = 0
+    session: AsyncSession,
+    day: date,
+    kind: str,
+    generated: int = 0,
+    delivered: int = 0,
+    failed: int = 0,
+    prompts_sent: int = 0,
 ) -> None:
     """Upsert daily insight usage KPIs."""
     from BOOKzMA.db.models import InsightUsageDay
     from sqlalchemy.dialects.postgresql import insert
 
     stmt = insert(InsightUsageDay).values(
-        day=day, kind=kind,
-        generated=generated, delivered=delivered, failed=failed, prompts_sent=prompts_sent
+        day=day,
+        kind=kind,
+        generated=generated,
+        delivered=delivered,
+        failed=failed,
+        prompts_sent=prompts_sent,
     )
     await session.execute(
         stmt.on_conflict_do_update(

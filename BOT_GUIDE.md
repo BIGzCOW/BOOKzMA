@@ -223,3 +223,253 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 - Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
 - Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
 - Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
+
+Admin analytics count starts and UTC daily interactions from deployment onward, and report reading logs separately. A user who enters through `/mesbak` without `/start` is also recorded as a starter. The dashboard also reports onboarding completions, streak-at-risk alerts, comeback users, badge holders, active/total study-buddy pairs, deleted accounts, active/finished personal books, pages logged in the last seven local dates, and D1/D7/D30 return rates for sufficiently observed cohorts. Study-buddy nudges skip friends who have read or already received a nudge that day; eligible readers may see an optional prompt after reading. Streak KPIs use raw reading streaks. Broadcast campaigns snapshot recipients, require admin confirmation, allow one active campaign, send at 5 messages per second with bounded retries, and resume after restart. The mesbak cohort can receive text or one photo/video with an optional HTTPS button; membership is checked again before each queued delivery. A crash after Telegram accepts a message but before the database update may cause one duplicate.
+mesbak is an optional, separate habit. Active users choose 1–5 daily occurrences; defaults are `06:30`, `13:00`, `16:00`, `19:00`, and `22:00`. For goals smaller than five, the latest N times are selected (one occurrence defaults to `22:00`; two default to `19:00` and `22:00`); all are editable. Each occurrence is recorded once per local date and the day counts toward the streak only when its goal is complete. Goal changes take effect the next local day. Current streak remains alive through today if yesterday was complete; a Mesbak Freeze can preserve a single missed day, but it does not complete the goal or advance challenge progress. Its reminder loop scans every 30 seconds, skips sends over ten minutes late and after the goal is complete, and caps retries at three per slot/day. Successful sends store message IDs; after the daily goal completes, same-day Mesbak reminder messages are deleted, with the clicked callback message retained and updated. Cleanup is retried durably and delivery IDs expire after 48 hours. At spring DST gaps, a nonexistent wall-clock time is skipped; an ambiguous fall-back time is sent once. A challenge is canceled after any previous local day closes without a completed goal; today remains open until its day ends.
+
+Leaving the mesbak section disables reminders, clears league consent, ends active challenges and buddy pairs, removes outgoing invites, and removes the user from future education campaign deliveries while retaining habit history; account deletion cascades all feature data. Active members are told they can receive admin education messages; there is no separate education opt-out. Campaigns support text or one photo/video, optional HTTPS button, preview/recipient count, and confirmation. Audience membership is snapshotted at draft time and rechecked immediately before sending. The dashboard reports only the current active cohort's 7/30-day activity and completion rate. The 7/30-day challenges, weekly league, and one-time buddy links are opt-in and isolated from reading social data.
+
+Membership checks run for bot messages and callbacks, except the `check_join` callback itself and the `account_restore` callback. Required channels come from `REQUIRED_CHANNELS`, defaulting to an empty list if unset. Only successful checks are cached, per process, for 300 seconds. A membership-check Telegram error is treated as not joined. Every update also performs one indexed tombstone lookup (`deleted_accounts`) before handlers run, so deleted users never reach `get_or_create`.
+
+A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10) runs before the membership middleware for messages and callbacks: a user may send at most `RATE_LIMIT_MAX_UPDATES` updates (default 20) per `RATE_LIMIT_WINDOW_SECONDS` (default 10). Admins are exempt. A blocked update never reaches a handler or the DB session; the user gets the rate-limit text at most once per window and the event is logged (`log.warning`), not counted in admin analytics. The window state is in-memory and resets on restart.
+
+## Environment
+
+| Variable | Read by | Current behavior |
+| --- | --- | --- |
+| `BOT_TOKEN` | `Settings` | Required; stored as `SecretStr` |
+| `POSTGRES_PASSWORD` | Compose | Required to configure the PostgreSQL container and bot `DATABASE_URL` |
+| `DATABASE_URL` | `DatabaseSettings` / Compose | Optional in local settings (default points to local PostgreSQL); Compose constructs the bot URL from the password |
+| `REQUIRED_CHANNELS` | `constants.py` | Optional comma-separated channel identifiers; defaults to none |
+| `WEB_ORIGINS` | `Settings` / API | Optional comma-separated CORS origins |
+| `ADMIN_TELEGRAM_IDS` | `Settings` / bot | Optional comma-separated numeric Telegram IDs; empty means no admins |
+| `GITHUB_URL` | `Settings` / support menu | Optional GitHub project URL; only GitHub repository URLs are shown |
+| `SUPPORT_TELEGRAM_USERNAME` | `Settings` / support menu | Optional Telegram username for private financial-support contact |
+| `TELEGRAM_PROXY` | `Settings` / local `dev_run.py` | Optional aiogram proxy URL; used only by the tracked host launcher, not Docker |
+| `BOOKZMA_BACKUP_DIR` | Compose | Required by Compose; host folder bind-mounted into the bot at `/backups`; must be outside the repository |
+| `BACKUP_DIR` | `Settings` / backup service | Backup folder inside the container; defaults to `/backups` |
+| `BACKUP_KEEP_LOCAL` | `Settings` / backup service | Number of newest local backups to keep after rotation; defaults to 1 |
+| `RATE_LIMIT_MAX_UPDATES` | `Settings` / rate-limit middleware | Optional; max updates per user per window across messages and callbacks; defaults to 20 |
+| `RATE_LIMIT_WINDOW_SECONDS` | `Settings` / rate-limit middleware | Optional; fixed window length in seconds; defaults to 10 |
+| `BOOKZMA_CATALOG_DB_HOST_DIR` | Compose | Host directory containing the external SQLite file; mounted read-only at `/catalog` |
+| `CHANNEL_CATALOG_DB_PATH` | `Settings` / catalog sync | Optional SQLite path inside the container (for example `/catalog/channel_data.db`); unset disables source sync, not search of an existing Meilisearch index |
+| `CHANNEL_CATALOG_CHANNEL_USERNAME` | `Settings` / catalog sync | Main-channel allowlist; defaults to `BOOKzMA` and must match SQLite `channels.is_main=1` |
+| `CHANNEL_CATALOG_SYNC_HOUR_UTC` | `Settings` / catalog sync | UTC hour for the daily full reconcile; defaults to 3; no sync runs at startup |
+| `MEILI_URL` | `Settings` / search client | Optional Meilisearch URL; Compose overrides it to `http://meilisearch:7700`, local host runs use `http://127.0.0.1:7700` |
+| `MEILI_API_KEY` | `Settings` / search client | Optional index-scoped Meilisearch API key; needed for search and indexing; leave unset to disable catalog search |
+| `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
+| `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
+| `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
+| `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
+| `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
+| `LOG_LEVEL` | `Settings` | Defaults to `INFO`; no logging configuration consuming it was found |
+
+`.env.sample` documents the variables above and an optional placeholder `DATABASE_URL` for local tools. Set the real owner ID and support destinations in the runtime environment; do not commit them. Code supplies a default database URL and Compose overrides it for the bot container. The local launcher uses `TELEGRAM_PROXY` to create an aiogram session; `requirements-dev.txt` includes the optional SOCKS support dependency. Docker leaves the session unset and connects directly.
+
+## Verified Caveats
+
+- The application runs migrations automatically during API lifespan startup by default.
+- Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
+- Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
+- Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
+
+Admin analytics count starts and UTC daily interactions from deployment onward, and report reading logs separately. A user who enters through `/mesbak` without `/start` is also recorded as a starter. The dashboard also reports onboarding completions, streak-at-risk alerts, comeback users, badge holders, active/total study-buddy pairs, deleted accounts, active/finished personal books, pages logged in the last seven local dates, and D1/D7/D30 return rates for sufficiently observed cohorts. Study-buddy nudges skip friends who have read or already received a nudge that day; eligible readers may see an optional prompt after reading. Streak KPIs use raw reading streaks. Broadcast campaigns snapshot recipients, require admin confirmation, allow one active campaign, send at 5 messages per second with bounded retries, and resume after restart. The mesbak cohort can receive text or one photo/video with an optional HTTPS button; membership is checked again before each queued delivery. A crash after Telegram accepts a message but before the database update may cause one duplicate.
+mesbak is an optional, separate habit. Active users choose 1–5 daily occurrences; defaults are `06:30`, `13:00`, `16:00`, `19:00`, and `22:00`. For goals smaller than five, the latest N times are selected (one occurrence defaults to `22:00`; two default to `19:00` and `22:00`); all are editable. Each occurrence is recorded once per local date and the day counts toward the streak only when its goal is complete. Goal changes take effect the next local day. Current streak remains alive through today if yesterday was complete; a Mesbak Freeze can preserve a single missed day, but it does not complete the goal or advance challenge progress. Its reminder loop scans every 30 seconds, skips sends over ten minutes late and after the goal is complete, and caps retries at three per slot/day. Successful sends store message IDs; after the daily goal completes, same-day Mesbak reminder messages are deleted, with the clicked callback message retained and updated. Cleanup is retried durably and delivery IDs expire after 48 hours. At spring DST gaps, a nonexistent wall-clock time is skipped; an ambiguous fall-back time is sent once. A challenge is canceled after any previous local day closes without a completed goal; today remains open until its day ends.
+
+Leaving the mesbak section disables reminders, clears league consent, ends active challenges and buddy pairs, removes outgoing invites, and removes the user from future education campaign deliveries while retaining habit history; account deletion cascades all feature data. Active members are told they can receive admin education messages; there is no separate education opt-out. Campaigns support text or one photo/video, optional HTTPS button, preview/recipient count, and confirmation. Audience membership is snapshotted at draft time and rechecked immediately before sending. The dashboard reports only the current active cohort's 7/30-day activity and completion rate. The 7/30-day challenges, weekly league, and one-time buddy links are opt-in and isolated from reading social data.
+
+Membership checks run for bot messages and callbacks, except the `check_join` callback itself and the `account_restore` callback. Required channels come from `REQUIRED_CHANNELS`, defaulting to an empty list if unset. Only successful checks are cached, per process, for 300 seconds. A membership-check Telegram error is treated as not joined. Every update also performs one indexed tombstone lookup (`deleted_accounts`) before handlers run, so deleted users never reach `get_or_create`.
+
+A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10) runs before the membership middleware for messages and callbacks: a user may send at most `RATE_LIMIT_MAX_UPDATES` updates (default 20) per `RATE_LIMIT_WINDOW_SECONDS` (default 10). Admins are exempt. A blocked update never reaches a handler or the DB session; the user gets the rate-limit text at most once per window and the event is logged (`log.warning`), not counted in admin analytics. The window state is in-memory and resets on restart.
+
+## Environment
+
+| Variable | Read by | Current behavior |
+| --- | --- | --- |
+| `BOT_TOKEN` | `Settings` | Required; stored as `SecretStr` |
+| `POSTGRES_PASSWORD` | Compose | Required to configure the PostgreSQL container and bot `DATABASE_URL` |
+| `DATABASE_URL` | `DatabaseSettings` / Compose | Optional in local settings (default points to local PostgreSQL); Compose constructs the bot URL from the password |
+| `REQUIRED_CHANNELS` | `constants.py` | Optional comma-separated channel identifiers; defaults to none |
+| `WEB_ORIGINS` | `Settings` / API | Optional comma-separated CORS origins |
+| `ADMIN_TELEGRAM_IDS` | `Settings` / bot | Optional comma-separated numeric Telegram IDs; empty means no admins |
+| `GITHUB_URL` | `Settings` / support menu | Optional GitHub project URL; only GitHub repository URLs are shown |
+| `SUPPORT_TELEGRAM_USERNAME` | `Settings` / support menu | Optional Telegram username for private financial-support contact |
+| `TELEGRAM_PROXY` | `Settings` / local `dev_run.py` | Optional aiogram proxy URL; used only by the tracked host launcher, not Docker |
+| `BOOKZMA_BACKUP_DIR` | Compose | Required by Compose; host folder bind-mounted into the bot at `/backups`; must be outside the repository |
+| `BACKUP_DIR` | `Settings` / backup service | Backup folder inside the container; defaults to `/backups` |
+| `BACKUP_KEEP_LOCAL` | `Settings` / backup service | Number of newest local backups to keep after rotation; defaults to 1 |
+| `RATE_LIMIT_MAX_UPDATES` | `Settings` / rate-limit middleware | Optional; max updates per user per window across messages and callbacks; defaults to 20 |
+| `RATE_LIMIT_WINDOW_SECONDS` | `Settings` / rate-limit middleware | Optional; fixed window length in seconds; defaults to 10 |
+| `BOOKZMA_CATALOG_DB_HOST_DIR` | Compose | Host directory containing the external SQLite file; mounted read-only at `/catalog` |
+| `CHANNEL_CATALOG_DB_PATH` | `Settings` / catalog sync | Optional SQLite path inside the container (for example `/catalog/channel_data.db`); unset disables source sync, not search of an existing Meilisearch index |
+| `CHANNEL_CATALOG_CHANNEL_USERNAME` | `Settings` / catalog sync | Main-channel allowlist; defaults to `BOOKzMA` and must match SQLite `channels.is_main=1` |
+| `CHANNEL_CATALOG_SYNC_HOUR_UTC` | `Settings` / catalog sync | UTC hour for the daily full reconcile; defaults to 3; no sync runs at startup |
+| `MEILI_URL` | `Settings` / search client | Optional Meilisearch URL; Compose overrides it to `http://meilisearch:7700`, local host runs use `http://127.0.0.1:7700` |
+| `MEILI_API_KEY` | `Settings` / search client | Optional index-scoped Meilisearch API key; needed for search and indexing; leave unset to disable catalog search |
+| `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
+| `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
+| `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
+| `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
+| `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
+| `LOG_LEVEL` | `Settings` | Defaults to `INFO`; no logging configuration consuming it was found |
+
+`.env.sample` documents the variables above and an optional placeholder `DATABASE_URL` for local tools. Set the real owner ID and support destinations in the runtime environment; do not commit them. Code supplies a default database URL and Compose overrides it for the bot container. The local launcher uses `TELEGRAM_PROXY` to create an aiogram session; `requirements-dev.txt` includes the optional SOCKS support dependency. Docker leaves the session unset and connects directly.
+
+## Verified Caveats
+
+- The application runs migrations automatically during API lifespan startup by default.
+- Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
+- Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
+- Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
+
+Admin analytics count starts and UTC daily interactions from deployment onward, and report reading logs separately. A user who enters through `/mesbak` without `/start` is also recorded as a starter. The dashboard also reports onboarding completions, streak-at-risk alerts, comeback users, badge holders, active/total study-buddy pairs, deleted accounts, active/finished personal books, pages logged in the last seven local dates, and D1/D7/D30 return rates for sufficiently observed cohorts. Study-buddy nudges skip friends who have read or already received a nudge that day; eligible readers may see an optional prompt after reading. Streak KPIs use raw reading streaks. Broadcast campaigns snapshot recipients, require admin confirmation, allow one active campaign, send at 5 messages per second with bounded retries, and resume after restart. The mesbak cohort can receive text or one photo/video with an optional HTTPS button; membership is checked again before each queued delivery. A crash after Telegram accepts a message but before the database update may cause one duplicate.
+mesbak is an optional, separate habit. Active users choose 1–5 daily occurrences; defaults are `06:30`, `13:00`, `16:00`, `19:00`, and `22:00`. For goals smaller than five, the latest N times are selected (one occurrence defaults to `22:00`; two default to `19:00` and `22:00`); all are editable. Each occurrence is recorded once per local date and the day counts toward the streak only when its goal is complete. Goal changes take effect the next local day. Current streak remains alive through today if yesterday was complete; a Mesbak Freeze can preserve a single missed day, but it does not complete the goal or advance challenge progress. Its reminder loop scans every 30 seconds, skips sends over ten minutes late and after the goal is complete, and caps retries at three per slot/day. Successful sends store message IDs; after the daily goal completes, same-day Mesbak reminder messages are deleted, with the clicked callback message retained and updated. Cleanup is retried durably and delivery IDs expire after 48 hours. At spring DST gaps, a nonexistent wall-clock time is skipped; an ambiguous fall-back time is sent once. A challenge is canceled after any previous local day closes without a completed goal; today remains open until its day ends.
+
+Leaving the mesbak section disables reminders, clears league consent, ends active challenges and buddy pairs, removes outgoing invites, and removes the user from future education campaign deliveries while retaining habit history; account deletion cascades all feature data. Active members are told they can receive admin education messages; there is no separate education opt-out. Campaigns support text or one photo/video, optional HTTPS button, preview/recipient count, and confirmation. Audience membership is snapshotted at draft time and rechecked immediately before sending. The dashboard reports only the current active cohort's 7/30-day activity and completion rate. The 7/30-day challenges, weekly league, and one-time buddy links are opt-in and isolated from reading social data.
+
+Membership checks run for bot messages and callbacks, except the `check_join` callback itself and the `account_restore` callback. Required channels come from `REQUIRED_CHANNELS`, defaulting to an empty list if unset. Only successful checks are cached, per process, for 300 seconds. A membership-check Telegram error is treated as not joined. Every update also performs one indexed tombstone lookup (`deleted_accounts`) before handlers run, so deleted users never reach `get_or_create`.
+
+A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10) runs before the membership middleware for messages and callbacks: a user may send at most `RATE_LIMIT_MAX_UPDATES` updates (default 20) per `RATE_LIMIT_WINDOW_SECONDS` (default 10). Admins are exempt. A blocked update never reaches a handler or the DB session; the user gets the rate-limit text at most once per window and the event is logged (`log.warning`), not counted in admin analytics. The window state is in-memory and resets on restart.
+
+## Environment
+
+| Variable | Read by | Current behavior |
+| --- | --- | --- |
+| `BOT_TOKEN` | `Settings` | Required; stored as `SecretStr` |
+| `POSTGRES_PASSWORD` | Compose | Required to configure the PostgreSQL container and bot `DATABASE_URL` |
+| `DATABASE_URL` | `DatabaseSettings` / Compose | Optional in local settings (default points to local PostgreSQL); Compose constructs the bot URL from the password |
+| `REQUIRED_CHANNELS` | `constants.py` | Optional comma-separated channel identifiers; defaults to none |
+| `WEB_ORIGINS` | `Settings` / API | Optional comma-separated CORS origins |
+| `ADMIN_TELEGRAM_IDS` | `Settings` / bot | Optional comma-separated numeric Telegram IDs; empty means no admins |
+| `GITHUB_URL` | `Settings` / support menu | Optional GitHub project URL; only GitHub repository URLs are shown |
+| `SUPPORT_TELEGRAM_USERNAME` | `Settings` / support menu | Optional Telegram username for private financial-support contact |
+| `TELEGRAM_PROXY` | `Settings` / local `dev_run.py` | Optional aiogram proxy URL; used only by the tracked host launcher, not Docker |
+| `BOOKZMA_BACKUP_DIR` | Compose | Required by Compose; host folder bind-mounted into the bot at `/backups`; must be outside the repository |
+| `BACKUP_DIR` | `Settings` / backup service | Backup folder inside the container; defaults to `/backups` |
+| `BACKUP_KEEP_LOCAL` | `Settings` / backup service | Number of newest local backups to keep after rotation; defaults to 1 |
+| `RATE_LIMIT_MAX_UPDATES` | `Settings` / rate-limit middleware | Optional; max updates per user per window across messages and callbacks; defaults to 20 |
+| `RATE_LIMIT_WINDOW_SECONDS` | `Settings` / rate-limit middleware | Optional; fixed window length in seconds; defaults to 10 |
+| `BOOKZMA_CATALOG_DB_HOST_DIR` | Compose | Host directory containing the external SQLite file; mounted read-only at `/catalog` |
+| `CHANNEL_CATALOG_DB_PATH` | `Settings` / catalog sync | Optional SQLite path inside the container (for example `/catalog/channel_data.db`); unset disables source sync, not search of an existing Meilisearch index |
+| `CHANNEL_CATALOG_CHANNEL_USERNAME` | `Settings` / catalog sync | Main-channel allowlist; defaults to `BOOKzMA` and must match SQLite `channels.is_main=1` |
+| `CHANNEL_CATALOG_SYNC_HOUR_UTC` | `Settings` / catalog sync | UTC hour for the daily full reconcile; defaults to 3; no sync runs at startup |
+| `MEILI_URL` | `Settings` / search client | Optional Meilisearch URL; Compose overrides it to `http://meilisearch:7700`, local host runs use `http://127.0.0.1:7700` |
+| `MEILI_API_KEY` | `Settings` / search client | Optional index-scoped Meilisearch API key; needed for search and indexing; leave unset to disable catalog search |
+| `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
+| `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
+| `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
+| `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
+| `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
+| `LOG_LEVEL` | `Settings` | Defaults to `INFO`; no logging configuration consuming it was found |
+
+`.env.sample` documents the variables above and an optional placeholder `DATABASE_URL` for local tools. Set the real owner ID and support destinations in the runtime environment; do not commit them. Code supplies a default database URL and Compose overrides it for the bot container. The local launcher uses `TELEGRAM_PROXY` to create an aiogram session; `requirements-dev.txt` includes the optional SOCKS support dependency. Docker leaves the session unset and connects directly.
+
+## Verified Caveats
+
+- The application runs migrations automatically during API lifespan startup by default.
+- Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
+- Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
+- Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
+
+Admin analytics count starts and UTC daily interactions from deployment onward, and report reading logs separately. A user who enters through `/mesbak` without `/start` is also recorded as a starter. The dashboard also reports onboarding completions, streak-at-risk alerts, comeback users, badge holders, active/total study-buddy pairs, deleted accounts, active/finished personal books, pages logged in the last seven local dates, and D1/D7/D30 return rates for sufficiently observed cohorts. Study-buddy nudges skip friends who have read or already received a nudge that day; eligible readers may see an optional prompt after reading. Streak KPIs use raw reading streaks. Broadcast campaigns snapshot recipients, require admin confirmation, allow one active campaign, send at 5 messages per second with bounded retries, and resume after restart. The mesbak cohort can receive text or one photo/video with an optional HTTPS button; membership is checked again before each queued delivery. A crash after Telegram accepts a message but before the database update may cause one duplicate.
+mesbak is an optional, separate habit. Active users choose 1–5 daily occurrences; defaults are `06:30`, `13:00`, `16:00`, `19:00`, and `22:00`. For goals smaller than five, the latest N times are selected (one occurrence defaults to `22:00`; two default to `19:00` and `22:00`); all are editable. Each occurrence is recorded once per local date and the day counts toward the streak only when its goal is complete. Goal changes take effect the next local day. Current streak remains alive through today if yesterday was complete; a Mesbak Freeze can preserve a single missed day, but it does not complete the goal or advance challenge progress. Its reminder loop scans every 30 seconds, skips sends over ten minutes late and after the goal is complete, and caps retries at three per slot/day. Successful sends store message IDs; after the daily goal completes, same-day Mesbak reminder messages are deleted, with the clicked callback message retained and updated. Cleanup is retried durably and delivery IDs expire after 48 hours. At spring DST gaps, a nonexistent wall-clock time is skipped; an ambiguous fall-back time is sent once. A challenge is canceled after any previous local day closes without a completed goal; today remains open until its day ends.
+
+Leaving the mesbak section disables reminders, clears league consent, ends active challenges and buddy pairs, removes outgoing invites, and removes the user from future education campaign deliveries while retaining habit history; account deletion cascades all feature data. Active members are told they can receive admin education messages; there is no separate education opt-out. Campaigns support text or one photo/video, optional HTTPS button, preview/recipient count, and confirmation. Audience membership is snapshotted at draft time and rechecked immediately before sending. The dashboard reports only the current active cohort's 7/30-day activity and completion rate. The 7/30-day challenges, weekly league, and one-time buddy links are opt-in and isolated from reading social data.
+
+Membership checks run for bot messages and callbacks, except the `check_join` callback itself and the `account_restore` callback. Required channels come from `REQUIRED_CHANNELS`, defaulting to an empty list if unset. Only successful checks are cached, per process, for 300 seconds. A membership-check Telegram error is treated as not joined. Every update also performs one indexed tombstone lookup (`deleted_accounts`) before handlers run, so deleted users never reach `get_or_create`.
+
+A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10) runs before the membership middleware for messages and callbacks: a user may send at most `RATE_LIMIT_MAX_UPDATES` updates (default 20) per `RATE_LIMIT_WINDOW_SECONDS` (default 10). Admins are exempt. A blocked update never reaches a handler or the DB session; the user gets the rate-limit text at most once per window and the event is logged (`log.warning`), not counted in admin analytics. The window state is in-memory and resets on restart.
+
+## Environment
+
+| Variable | Read by | Current behavior |
+| --- | --- | --- |
+| `BOT_TOKEN` | `Settings` | Required; stored as `SecretStr` |
+| `POSTGRES_PASSWORD` | Compose | Required to configure the PostgreSQL container and bot `DATABASE_URL` |
+| `DATABASE_URL` | `DatabaseSettings` / Compose | Optional in local settings (default points to local PostgreSQL); Compose constructs the bot URL from the password |
+| `REQUIRED_CHANNELS` | `constants.py` | Optional comma-separated channel identifiers; defaults to none |
+| `WEB_ORIGINS` | `Settings` / API | Optional comma-separated CORS origins |
+| `ADMIN_TELEGRAM_IDS` | `Settings` / bot | Optional comma-separated numeric Telegram IDs; empty means no admins |
+| `GITHUB_URL` | `Settings` / support menu | Optional GitHub project URL; only GitHub repository URLs are shown |
+| `SUPPORT_TELEGRAM_USERNAME` | `Settings` / support menu | Optional Telegram username for private financial-support contact |
+| `TELEGRAM_PROXY` | `Settings` / local `dev_run.py` | Optional aiogram proxy URL; used only by the tracked host launcher, not Docker |
+| `BOOKZMA_BACKUP_DIR` | Compose | Required by Compose; host folder bind-mounted into the bot at `/backups`; must be outside the repository |
+| `BACKUP_DIR` | `Settings` / backup service | Backup folder inside the container; defaults to `/backups` |
+| `BACKUP_KEEP_LOCAL` | `Settings` / backup service | Number of newest local backups to keep after rotation; defaults to 1 |
+| `RATE_LIMIT_MAX_UPDATES` | `Settings` / rate-limit middleware | Optional; max updates per user per window across messages and callbacks; defaults to 20 |
+| `RATE_LIMIT_WINDOW_SECONDS` | `Settings` / rate-limit middleware | Optional; fixed window length in seconds; defaults to 10 |
+| `BOOKZMA_CATALOG_DB_HOST_DIR` | Compose | Host directory containing the external SQLite file; mounted read-only at `/catalog` |
+| `CHANNEL_CATALOG_DB_PATH` | `Settings` / catalog sync | Optional SQLite path inside the container (for example `/catalog/channel_data.db`); unset disables source sync, not search of an existing Meilisearch index |
+| `CHANNEL_CATALOG_CHANNEL_USERNAME` | `Settings` / catalog sync | Main-channel allowlist; defaults to `BOOKzMA` and must match SQLite `channels.is_main=1` |
+| `CHANNEL_CATALOG_SYNC_HOUR_UTC` | `Settings` / catalog sync | UTC hour for the daily full reconcile; defaults to 3; no sync runs at startup |
+| `MEILI_URL` | `Settings` / search client | Optional Meilisearch URL; Compose overrides it to `http://meilisearch:7700`, local host runs use `http://127.0.0.1:7700` |
+| `MEILI_API_KEY` | `Settings` / search client | Optional index-scoped Meilisearch API key; needed for search and indexing; leave unset to disable catalog search |
+| `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
+| `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
+| `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
+| `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
+| `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
+| `LOG_LEVEL` | `Settings` | Defaults to `INFO`; no logging configuration consuming it was found |
+
+`.env.sample` documents the variables above and an optional placeholder `DATABASE_URL` for local tools. Set the real owner ID and support destinations in the runtime environment; do not commit them. Code supplies a default database URL and Compose overrides it for the bot container. The local launcher uses `TELEGRAM_PROXY` to create an aiogram session; `requirements-dev.txt` includes the optional SOCKS support dependency. Docker leaves the session unset and connects directly.
+
+## Verified Caveats
+
+- The application runs migrations automatically during API lifespan startup by default.
+- Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
+- Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
+- Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
+
+Admin analytics count starts and UTC daily interactions from deployment onward, and report reading logs separately. A user who enters through `/mesbak` without `/start` is also recorded as a starter. The dashboard also reports onboarding completions, streak-at-risk alerts, comeback users, badge holders, active/total study-buddy pairs, deleted accounts, active/finished personal books, pages logged in the last seven local dates, and D1/D7/D30 return rates for sufficiently observed cohorts. Study-buddy nudges skip friends who have read or already received a nudge that day; eligible readers may see an optional prompt after reading. Streak KPIs use raw reading streaks. Broadcast campaigns snapshot recipients, require admin confirmation, allow one active campaign, send at 5 messages per second with bounded retries, and resume after restart. The mesbak cohort can receive text or one photo/video with an optional HTTPS button; membership is checked again before each queued delivery. A crash after Telegram accepts a message but before the database update may cause one duplicate.
+mesbak is an optional, separate habit. Active users choose 1–5 daily occurrences; defaults are `06:30`, `13:00`, `16:00`, `19:00`, and `22:00`. For goals smaller than five, the latest N times are selected (one occurrence defaults to `22:00`; two default to `19:00` and `22:00`); all are editable. Each occurrence is recorded once per local date and the day counts toward the streak only when its goal is complete. Goal changes take effect the next local day. Current streak remains alive through today if yesterday was complete; a Mesbak Freeze can preserve a single missed day, but it does not complete the goal or advance challenge progress. Its reminder loop scans every 30 seconds, skips sends over ten minutes late and after the goal is complete, and caps retries at three per slot/day. Successful sends store message IDs; after the daily goal completes, same-day Mesbak reminder messages are deleted, with the clicked callback message retained and updated. Cleanup is retried durably and delivery IDs expire after 48 hours. At spring DST gaps, a nonexistent wall-clock time is skipped; an ambiguous fall-back time is sent once. A challenge is canceled after any previous local day closes without a completed goal; today remains open until its day ends.
+
+Leaving the mesbak section disables reminders, clears league consent, ends active challenges and buddy pairs, removes outgoing invites, and removes the user from future education campaign deliveries while retaining habit history; account deletion cascades all feature data. Active members are told they can receive admin education messages; there is no separate education opt-out. Campaigns support text or one photo/video, optional HTTPS button, preview/recipient count, and confirmation. Audience membership is snapshotted at draft time and rechecked immediately before sending. The dashboard reports only the current active cohort's 7/30-day activity and completion rate. The 7/30-day challenges, weekly league, and one-time buddy links are opt-in and isolated from reading social data.
+
+Membership checks run for bot messages and callbacks, except the `check_join` callback itself and the `account_restore` callback. Required channels come from `REQUIRED_CHANNELS`, defaulting to an empty list if unset. Only successful checks are cached, per process, for 300 seconds. A membership-check Telegram error is treated as not joined. Every update also performs one indexed tombstone lookup (`deleted_accounts`) before handlers run, so deleted users never reach `get_or_create`.
+
+A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10) runs before the membership middleware for messages and callbacks: a user may send at most `RATE_LIMIT_MAX_UPDATES` updates (default 20) per `RATE_LIMIT_WINDOW_SECONDS` (default 10). Admins are exempt. A blocked update never reaches a handler or the DB session; the user gets the rate-limit text at most once per window and the event is logged (`log.warning`), not counted in admin analytics. The window state is in-memory and resets on restart.
+
+## Environment
+
+| Variable | Read by | Current behavior |
+| --- | --- | --- |
+| `BOT_TOKEN` | `Settings` | Required; stored as `SecretStr` |
+| `POSTGRES_PASSWORD` | Compose | Required to configure the PostgreSQL container and bot `DATABASE_URL` |
+| `DATABASE_URL` | `DatabaseSettings` / Compose | Optional in local settings (default points to local PostgreSQL); Compose constructs the bot URL from the password |
+| `REQUIRED_CHANNELS` | `constants.py` | Optional comma-separated channel identifiers; defaults to none |
+| `WEB_ORIGINS` | `Settings` / API | Optional comma-separated CORS origins |
+| `ADMIN_TELEGRAM_IDS` | `Settings` / bot | Optional comma-separated numeric Telegram IDs; empty means no admins |
+| `GITHUB_URL` | `Settings` / support menu | Optional GitHub project URL; only GitHub repository URLs are shown |
+| `SUPPORT_TELEGRAM_USERNAME` | `Settings` / support menu | Optional Telegram username for private financial-support contact |
+| `TELEGRAM_PROXY` | `Settings` / local `dev_run.py` | Optional aiogram proxy URL; used only by the tracked host launcher, not Docker |
+| `BOOKZMA_BACKUP_DIR` | Compose | Required by Compose; host folder bind-mounted into the bot at `/backups`; must be outside the repository |
+| `BACKUP_DIR` | `Settings` / backup service | Backup folder inside the container; defaults to `/backups` |
+| `BACKUP_KEEP_LOCAL` | `Settings` / backup service | Number of newest local backups to keep after rotation; defaults to 1 |
+| `RATE_LIMIT_MAX_UPDATES` | `Settings` / rate-limit middleware | Optional; max updates per user per window across messages and callbacks; defaults to 20 |
+| `RATE_LIMIT_WINDOW_SECONDS` | `Settings` / rate-limit middleware | Optional; fixed window length in seconds; defaults to 10 |
+| `BOOKZMA_CATALOG_DB_HOST_DIR` | Compose | Host directory containing the external SQLite file; mounted read-only at `/catalog` |
+| `CHANNEL_CATALOG_DB_PATH` | `Settings` / catalog sync | Optional SQLite path inside the container (for example `/catalog/channel_data.db`); unset disables source sync, not search of an existing Meilisearch index |
+| `CHANNEL_CATALOG_CHANNEL_USERNAME` | `Settings` / catalog sync | Main-channel allowlist; defaults to `BOOKzMA` and must match SQLite `channels.is_main=1` |
+| `CHANNEL_CATALOG_SYNC_HOUR_UTC` | `Settings` / catalog sync | UTC hour for the daily full reconcile; defaults to 3; no sync runs at startup |
+| `MEILI_URL` | `Settings` / search client | Optional Meilisearch URL; Compose overrides it to `http://meilisearch:7700`, local host runs use `http://127.0.0.1:7700` |
+| `MEILI_API_KEY` | `Settings` / search client | Optional index-scoped Meilisearch API key; needed for search and indexing; leave unset to disable catalog search |
+| `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
+| `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
+| `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
+| `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
+| `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
+| `LOG_LEVEL` | `Settings` | Defaults to `INFO`; no logging configuration consuming it was found |
+
+`.env.sample` documents the variables above and an optional placeholder `DATABASE_URL` for local tools. Set the real owner ID and support destinations in the runtime environment; do not commit them. Code supplies a default database URL and Compose overrides it for the bot container. The local launcher uses `TELEGRAM_PROXY` to create an aiogram session; `requirements-dev.txt` includes the optional SOCKS support dependency. Docker leaves the session unset and connects directly.
+
+## Verified Caveats
+
+- The application runs migrations automatically during API lifespan startup by default.
+- Telegram polling, reminder work, FSM storage, membership cache, and rate-limit windows are process-local; use one application instance.
+- Reminder delivery holds a DB session while scanning and sending. Each candidate may cause additional reads; consult [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before changing this path.
+- Bot updates are rate-limited per user (D-10); no rate limiter for HTTP endpoints was found. Callback handlers validate preset values, numeric IDs, and timezone indexes, but changes must continue to enforce payload parsing and Telegram's 64-byte callback-data limit.
