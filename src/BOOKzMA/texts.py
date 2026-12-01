@@ -66,7 +66,9 @@ BOOK_PAGES_DUPLICATE = "این پیام قبلاً ثبت شده و دوباره
 BOOK_STREAK_ALREADY_RECORDED = "مطالعهٔ امروزت قبلاً برای استریک ثبت شده بود."
 BOOK_ARCHIVED = "کتاب آرشیو شد و سابقه‌اش محفوظ موند."
 BOOK_RESTORED = "کتاب به کتابخانه برگشت."
-BOOK_PRIVATE_ONLY = "برای حفظ حریم خصوصی، کتابخانه رو در گفت‌وگوی خصوصی با ربات باز کن."
+BOOK_PRIVATE_ONLY = (
+    "برای حفظ حریم خصوصی، کتابخانه و جست‌وجوی کتاب رو در گفت‌وگوی خصوصی با ربات باز کن."
+)
 CATALOG_ASK_QUERY = "اسم کتاب یا بخشی از توضیحش رو بفرست تا در کتاب‌های کانال بگردم."
 CATALOG_BAD_QUERY = "عبارت جست‌وجو معتبر نیست؛ دست‌کم دو حرف بفرست."
 CATALOG_NOT_CONFIGURED = "جست‌وجوی کتاب‌های کانال فعلاً در دسترس نیست."
@@ -210,7 +212,7 @@ BUDDY_INTRO = (
     "🤝 <b>رفیق مطالعه</b>\n\n"
     "می‌تونی دوست خودت رو دعوت کنی یا برای پیدا کردن رفیق ناشناس وارد صف بشی.\n"
     "با هم به همدیگه تلنگر ملایم می‌زنید که امروز بخونید.\n\n"
-    "• فقط نام نمایشی‌ات برای رفیقت دیده می‌شه\n"
+    "• رفیقت نام نمایشی، وضعیت مطالعهٔ امروز و استریکت رو می‌بینه\n"
     "• هر وقت بخوای می‌تونی هم‌یاری رو تمام کنی\n"
     "• تلنگر حداکثر روزی یک‌باره\n\n"
     "آماده‌ای؟"
@@ -313,6 +315,7 @@ def home(
     freeze_balance: int,
     mesbak_streak: int | None = None,
     mesbak_freeze_balance: int = 0,
+    reading_books: tuple[tuple[str, int, int], ...] | None = None,
 ) -> str:
     if streak:
         streak_line = f"🔥 <b>{fa(streak)}</b> روز پشت‌سرهم"
@@ -327,7 +330,7 @@ def home(
         status = "⏳ امروز هنوز نخوندی؛ اولین ثبت را همین حالا انجام بده."
 
     result = (
-        "📚 <b>کتابخانه مرجع</b>\n\n"
+        "🏠 <b>خانه</b>\n\n"
         f"{streak_line}\n"
         f"🏆 رکورد: {fa(best)} روز\n\n"
         f"🛡️ فریز استریک: {fa(freeze_balance)} از {fa(MAX_STREAK_FREEZES)}\n\n"
@@ -335,6 +338,17 @@ def home(
         f"{strip}\n\n"
         f"{status}"
     )
+    if reading_books is not None:
+        if reading_books:
+            result += "\n\n📖 <b>کتاب‌های در حال خواندن</b>"
+            result += "\n" + "\n".join(
+                f"• {escape(title[:56])}: {fa(pages)} از {fa(total)} صفحه"
+                for title, pages, total in reading_books[:3]
+            )
+            if len(reading_books) > 3:
+                result += "\nبرای دیدن بقیه، کتاب‌های من رو باز کن."
+        else:
+            result += "\n\nبرای ثبت پیشرفت، از «کتاب‌های من» یک کتاب را شروع کن."
     if mesbak_streak is not None:
         result += (
             f"\n\n🪥 استریک مسباک: {fa(mesbak_streak)} روز"
@@ -636,7 +650,7 @@ def insights_menu(displayed_streak: int, longest_streak: int, freeze_balance: in
         f"🔥 استریک فعلی: {fa(displayed_streak)} روز\n"
         f"🏆 بهترین استریک: {fa(longest_streak)} روز\n"
         f"🛡️ فریزهای موجود: {fa(freeze_balance)}\n\n"
-        "یکی از کارت‌های زیر رو انتخاب کن تا به‌صورت عکس برات بسازم:"
+        "کارت این هفته رو به‌صورت عکس ببین یا ارسال خودکارش رو تنظیم کن."
     )
 
 
@@ -695,6 +709,27 @@ SUPPORT_TICKET_MISSING = "این تیکت پیدا نشد یا بسته شده."
 SUPPORT_USER_BLOCKED = "امکان ارسال پیام به پشتیبانی برای حسابت غیرفعال شده."
 SUPPORT_BLOCKED = "کاربر از پشتیبانی مسدود شد."
 SUPPORT_UNBLOCKED = "مسدودی کاربر برداشته شد."
+
+
+SUPPORT_CATEGORIES = {
+    "bug": "🐛 گزارش باگ",
+    "idea": "💡 ایده یا پیشنهاد",
+    "question": "❓ سوال",
+    "feedback": "📝 بازخورد",
+    "other": "🔶 دیگر",
+}
+
+
+SUPPORT_ASK_CATEGORY = "دستهٔ تیکت را انتخاب کن تا به تیم مربوطه برسد:"
+SUPPORT_ASK_MESSAGE = "پیام یا فایل موردنظرت رو بفرست؛ به مدیران پشتیبانی می‌رسه."
+SUPPORT_TICKET_OPENED = "تیکت #{ticket_id} با دستهٔ {category} باز شد؛ پیام یا فایل موردنظرت رو بفرست."
+SUPPORT_TICKET_CLOSED = "تیکت #{ticket_id} بسته شد."
+SUPPORT_TICKET_REOPENED = "تیکت #{ticket_id} دوباره باز شد؛ می‌توانی پیام بفرستی."
+SUPPORT_ADMIN_TICKETS = "لیست تیکت‌های پشتیبانی:"
+SUPPORT_ADMIN_TICKETS_EMPTY = "تیکتی پیدا نشد."
+SUPPORT_ADMIN_TICKET_DETAIL = "تیکت #{ticket_id} · کاربر <b>{name}</b> · دسته: {category} · وضعیت: {status}"
+SUPPORT_CLOSE_CONFIRM = "آیا مایل به بستن تیکت #{ticket_id} هستی؟"
+SUPPORT_REOPEN_CONFIRM = "آیا مایل به باز کردن تیکت #{ticket_id} هستی؟"
 SUPPORT_ADMIN_TICKET = "✉️ تیکت #{ticket_id} از <b>{name}</b>\nشناسه کاربر: <code>{user_id}</code>"
 
 FREEZE_GIFT_SELECT = "فریز موردنظر برای هدیه را انتخاب کن:"

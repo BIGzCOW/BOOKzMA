@@ -196,9 +196,21 @@ class TestInsightsCallbacks:
         keyboard = Message.edit_text.await_args.kwargs["reply_markup"]
         assert keyboard.inline_keyboard[0][0].callback_data == "insights:weekly"
 
-    def test_heatmap_and_wrapped_are_announced_as_coming_soon(
+    def test_unavailable_insights_are_hidden_but_old_callbacks_remain_safe(
         self, dispatcher, telegram, user
     ):
+        feed(dispatcher, telegram, "insights")
+        menu = Message.edit_text.await_args.kwargs["reply_markup"]
+        callbacks = {
+            button.callback_data
+            for row in menu.inline_keyboard
+            for button in row
+            if button.callback_data
+        }
+        assert "insights:heatmap" not in callbacks
+        assert "insights:wrapped" not in callbacks
+
+        Message.edit_text.reset_mock()
         feed(dispatcher, telegram, "insights:heatmap")
         assert CallbackQuery.answer.await_args.args[0] == texts.insights_heatmap_coming_soon()
 

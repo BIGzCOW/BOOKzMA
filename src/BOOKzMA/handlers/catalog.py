@@ -37,6 +37,7 @@ CATALOG_INLINE_PAGE_SIZE = 20
 CATALOG_MESSAGE_RE = re.compile(r"catalog:(open|add|download):(\d{1,20})")
 CATALOG_PAGE_RE = re.compile(r"catalog:p:(\d{1,6})")
 MAX_CATALOG_OFFSET = 9_999
+CATALOG_SEARCH_LABELS = {f"🔎 {texts.SEARCH}", "🔎 پیدا کردن کتاب", "پیدا کردن کتاب"}
 
 
 class SearchCatalog(StatesGroup):
@@ -54,6 +55,11 @@ SEARCH_FORM_STATES = frozenset(state.state for state in SearchCatalog.__all_stat
 )
 async def on_group_catalog_callback(callback: CallbackQuery) -> None:
     await callback.answer(texts.BOOK_PRIVATE_ONLY, show_alert=True)
+
+
+@router.message(F.chat.type != "private", F.text.in_(CATALOG_SEARCH_LABELS))
+async def on_group_catalog_search(message: Message) -> None:
+    await message.answer(texts.BOOK_PRIVATE_ONLY)
 
 
 def _catalog_message_id(data: str | None, action: str) -> int | None:
@@ -147,7 +153,7 @@ async def on_catalog_search(
     await show(callback, texts.CATALOG_ASK_QUERY, keyboards.catalog_search_cancel_kb())
 
 
-@private_router.message(F.text.in_({f"🔎 {texts.SEARCH}", "🔎 پیدا کردن کتاب", "پیدا کردن کتاب"}))
+@private_router.message(F.text.in_(CATALOG_SEARCH_LABELS))
 async def on_catalog_search_menu(
     message: Message,
     state: FSMContext,

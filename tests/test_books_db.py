@@ -94,6 +94,40 @@ def test_multiple_page_logs_same_day_are_idempotent_per_message_and_mark_reading
     asyncio.run(run_test())
 
 
+def test_started_books_only_returns_books_with_page_history():
+    async def run_test() -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        pool = async_sessionmaker(engine, expire_on_commit=False)
+        user_id = _user_id()
+        reading_day = date(2026, 10, 29)
+        try:
+            async with pool.begin() as session:
+                session.add(User(id=user_id, timezone="Asia/Tehran"))
+            async with pool.begin() as session:
+                _, started = await books_repo.add(session, user_id, "شروع‌شده", None, 100)
+                _, unstarted = await books_repo.add(session, user_id, "شروع‌نشده", None, 100)
+                _, planned = await books_repo.add(
+                    session, user_id, "برنامه‌ریزی‌شده", None, None, catalog_message_id=901
+                )
+                assert started is not None and unstarted is not None and planned is not None
+                started_id = started.id
+                unstarted_id = unstarted.id
+                planned_id = planned.id
+            async with pool.begin() as session:
+                await books_repo.log_pages(session, user_id, started_id, reading_day, 12, 201)
+
+            async with pool() as session:
+                results = await books_repo.started_books(session, user_id)
+                assert [(item.book.id, item.pages_read) for item in results] == [(started_id, 12)]
+                assert unstarted_id != planned_id
+        finally:
+            async with pool.begin() as session:
+                await session.execute(delete(User).where(User.id == user_id))
+            await engine.dispose()
+
+    asyncio.run(run_test())
+
+
 def test_book_notes_are_owner_scoped_editable_and_clearable():
     async def run_test() -> None:
         engine = create_async_engine(TEST_DATABASE_URL)

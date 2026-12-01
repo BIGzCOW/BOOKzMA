@@ -6,6 +6,10 @@ The current suite has pure tests for streak/date calculations and freezes, book-
 
 Use Python 3.12, matching `pyproject.toml` and CI. Do not infer the interpreter version from an old local snapshot: check `python --version`. `tests/conftest.py` disables automatic `.env` loading before collection so synthetic tests do not read private developer settings. PostgreSQL tests opt in through an explicitly exported `TEST_DATABASE_URL`; they skip otherwise. CI runs migrations and tests on Python 3.12 with PostgreSQL, which remains the authoritative migration check.
 
+## Telegram UX regression checks
+
+`test_books_flow.py` exercises the adaptive Home actions, verifies that started-book titles are queried only in private chats, and checks that catalog-search input in groups returns private-chat guidance without running a catalog query. `test_books_db.py::test_started_books_only_returns_books_with_page_history` verifies the Home query against PostgreSQL; it requires a disposable `TEST_DATABASE_URL`. `test_insights_handlers.py` verifies unfinished Insights screens are hidden while legacy callbacks remain safe. `test_social_reading.py` and the dispatcher flow test verify that social progress labels match the stored visibility and refresh after toggling.
+
 Personal-library bot regressions use fabricated aiogram updates through the real dispatcher/router, with Telegram methods and repositories mocked. They cover private-chat enforcement, menu precedence, form cancellation on navigation, concurrent/replayed final submission, optional author, invalid totals, rollback/retry, and multiple page sessions. Run them without Docker or a bot token:
 
 ```sh

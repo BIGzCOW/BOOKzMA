@@ -163,6 +163,34 @@ async def shelf_summary(
     )
 
 
+async def started_books(
+    session: AsyncSession, user_id: int, *, limit: int = 4
+) -> list[BookProgress]:
+    page_totals = (
+        select(
+            PageLog.user_book_id.label("book_id"),
+            func.sum(PageLog.pages_read).label("pages_read"),
+        )
+        .join(UserBook, UserBook.id == PageLog.user_book_id)
+        .where(UserBook.user_id == user_id)
+        .group_by(PageLog.user_book_id)
+        .subquery()
+    )
+    result = await session.execute(
+        select(UserBook, page_totals.c.pages_read)
+        .join(page_totals, page_totals.c.book_id == UserBook.id)
+        .where(
+            UserBook.user_id == user_id,
+            UserBook.status == "reading",
+            UserBook.total_pages.is_not(None),
+            page_totals.c.pages_read > 0,
+        )
+        .order_by(UserBook.created_at.desc(), UserBook.id.desc())
+        .limit(limit)
+    )
+    return [BookProgress(book=book, pages_read=int(pages)) for book, pages in result.all()]
+
+
 async def list_visible(
     session: AsyncSession,
     user_id: int,

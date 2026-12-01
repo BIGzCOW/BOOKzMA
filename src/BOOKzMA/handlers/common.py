@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from BOOKzMA import keyboards, texts
 from BOOKzMA.db.models import User
+from BOOKzMA.repositories import books as books_repo
 from BOOKzMA.repositories import buddy as buddy_repo
 from BOOKzMA.repositories import readings, users
 from BOOKzMA.repositories import streak_freezes
@@ -51,6 +52,12 @@ async def render_home(event: Message | CallbackQuery, session: AsyncSession, tg:
     frozen_days = set(await streak_freezes.used_days(session, user.id))
     freeze_balance = await streak_freezes.balance(session, user.id)
     read_today = today in days
+    event_message = event if isinstance(event, Message) else event.message
+    reading_books = (
+        await books_repo.started_books(session, user.id)
+        if isinstance(event_message, Message) and event_message.chat.type == "private"
+        else []
+    )
     text = texts.home(
         displayed_streak(
             days, today, frozen_days, user.comeback_bonus_days, user.comeback_base_day
@@ -61,11 +68,20 @@ async def render_home(event: Message | CallbackQuery, session: AsyncSession, tg:
         freeze_balance,
         mesbak_streak,
         mesbak_freeze_balance,
+        tuple(
+            (item.book.title, item.pages_read, item.book.total_pages)
+            for item in reading_books[:3]
+            if item.book.total_pages is not None
+        ),
     )
     await show(
         event,
         text,
-        keyboards.home_kb(read_today, mesbak_profile is not None and mesbak_profile.enabled),
+        keyboards.home_kb(
+            read_today,
+            mesbak_profile is not None and mesbak_profile.enabled,
+            [(item.book.id, item.book.title) for item in reading_books],
+        ),
     )
 
 

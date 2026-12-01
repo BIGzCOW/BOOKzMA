@@ -86,7 +86,11 @@ def join_kb(missing: list[str]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def home_kb(read_today: bool, mesbak_active: bool = False) -> InlineKeyboardMarkup:
+def home_kb(
+    read_today: bool,
+    mesbak_active: bool = False,
+    reading_books: list[tuple[int, str]] | None = None,
+) -> InlineKeyboardMarkup:
     if read_today:
         rows = [
             [_btn("📚 کتاب‌های من", "books")],
@@ -96,6 +100,16 @@ def home_kb(read_today: bool, mesbak_active: bool = False) -> InlineKeyboardMark
         rows = [[_btn("📖 امروز خوندم", "read", ButtonStyle.SUCCESS)]]
         if mesbak_active:
             rows.append([_btn("🪥 ادامهٔ رکورد مسباک", "mesbak:open")])
+    if reading_books is not None:
+        for book_id, title in reading_books[:3]:
+            short_title = title.strip()
+            if len(short_title) > 28:
+                short_title = f"{short_title[:27].rstrip()}…"
+            rows.append([_btn(f"📖 ثبت صفحه · {short_title}", f"book:log:{book_id}")])
+        if not reading_books and not read_today:
+            rows.append([_btn("📚 انتخاب کتاب", "books")])
+        elif len(reading_books) > 3:
+            rows.append([_btn("📚 دیدن همهٔ کتاب‌ها", "books")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -826,15 +840,18 @@ def insights_kb(opt_out: bool = False) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [_btn("📊 کارت این هفته", "insights:weekly")],
-            [_btn("🔥 نقشه حرارتی سال", "insights:heatmap")],
-            [_btn("🎁 خلاصه سال (Wrapped)", "insights:wrapped")],
             [_btn(toggle_text, "insights:weekly:toggle")],
             [_btn("🏠 منوی اصلی", "home")],
         ]
     )
 
 
-def social_profile_kb(discoverable: bool) -> InlineKeyboardMarkup:
+def social_profile_kb(discoverable: bool, show_progress: str = "none") -> InlineKeyboardMarkup:
+    progress_label = {
+        "none": "پیشرفت: پنهان",
+        "approximate": "پیشرفت: تقریبی",
+        "exact": "پیشرفت: دقیق",
+    }.get(show_progress, "پیشرفت: پنهان")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -843,7 +860,7 @@ def social_profile_kb(discoverable: bool) -> InlineKeyboardMarkup:
                     "social:discoverable:toggle",
                 )
             ],
-            [_btn("پیشرفت تقریبی" if discoverable else "پیشرفت خصوصی", "social:progress:toggle")],
+            [_btn(progress_label, "social:progress:toggle")],
             [_btn("🔙 پروفایل", "profile")],
         ]
     )

@@ -153,6 +153,11 @@ async def on_discoverable_toggle(callback: CallbackQuery, session: AsyncSession)
     await callback.answer(
         texts.SOCIAL_DISCOVERY_ON if privacy.discoverable else texts.SOCIAL_DISCOVERY_OFF
     )
+    await show(
+        callback,
+        texts.SOCIAL_PROFILE_MENU,
+        keyboards.social_profile_kb(privacy.discoverable, privacy.show_progress),
+    )
 
 
 @private_router.callback_query(F.data == "social:progress:toggle")
@@ -165,7 +170,7 @@ async def on_progress_toggle(callback: CallbackQuery, session: AsyncSession) -> 
         if privacy.show_progress == "none"
         else "none"
     )
-    await social_repo.set_progress_visibility(session, callback.from_user.id, next_value)
+    privacy = await social_repo.set_progress_visibility(session, callback.from_user.id, next_value)
     await session.commit()
     await callback.answer(
         "پیشرفت تقریبی فعال شد."
@@ -173,6 +178,11 @@ async def on_progress_toggle(callback: CallbackQuery, session: AsyncSession) -> 
         else "پیشرفت دقیق فعال شد."
         if next_value == "exact"
         else "پیشرفت پنهان شد."
+    )
+    await show(
+        callback,
+        texts.SOCIAL_PROFILE_MENU,
+        keyboards.social_profile_kb(privacy.discoverable, privacy.show_progress),
     )
 
 
@@ -182,7 +192,9 @@ async def on_social_profile(callback: CallbackQuery, session: AsyncSession) -> N
     await session.commit()
     await callback.answer()
     await show(
-        callback, texts.SOCIAL_PROFILE_MENU, keyboards.social_profile_kb(privacy.discoverable)
+        callback,
+        texts.SOCIAL_PROFILE_MENU,
+        keyboards.social_profile_kb(privacy.discoverable, privacy.show_progress),
     )
 
 
@@ -191,5 +203,6 @@ async def on_social_profile_message(message: Message, session: AsyncSession) -> 
     privacy = await social_repo.get_or_create_privacy(session, message.from_user.id)
     await session.commit()
     await message.answer(
-        texts.SOCIAL_PROFILE_MENU, reply_markup=keyboards.social_profile_kb(privacy.discoverable)
+        texts.SOCIAL_PROFILE_MENU,
+        reply_markup=keyboards.social_profile_kb(privacy.discoverable, privacy.show_progress),
     )

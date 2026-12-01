@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -18,7 +18,7 @@ from aiogram.types import (
 
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
-from BOOKzMA.handlers import books, catalog, profile
+from BOOKzMA.handlers import books, catalog, common, profile, social_reading
 from BOOKzMA.handlers.account import DeleteAccount
 from BOOKzMA.handlers.admin import NewBroadcast
 from BOOKzMA.handlers.mesbak import SetReminderTime
@@ -66,6 +66,51 @@ def callback(payload, *, group=False):
 
 def session():
     return SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
+
+
+@pytest.mark.parametrize("group", [False, True])
+def test_home_shows_started_books_only_in_private_chat(monkeypatch, group):
+    user = SimpleNamespace(
+        id=777,
+        timezone="Asia/Tehran",
+        comeback_bonus_days=0,
+        comeback_base_day=None,
+    )
+    monkeypatch.setattr(common.users, "get_or_create", AsyncMock(return_value=user))
+    monkeypatch.setattr(common.mesbak_repo, "get_profile", AsyncMock(return_value=None))
+    monkeypatch.setattr(common.readings, "get_days", AsyncMock(return_value=set()))
+    monkeypatch.setattr(common.streak_freezes, "used_days", AsyncMock(return_value=set()))
+    monkeypatch.setattr(common.streak_freezes, "balance", AsyncMock(return_value=0))
+    monkeypatch.setattr(common, "local_today", lambda _timezone: date(2026, 10, 29))
+    monkeypatch.setattr(common, "displayed_streak", lambda *_args: 0)
+    monkeypatch.setattr(common, "longest_streak", lambda *_args: 0)
+    monkeypatch.setattr(common, "week_strip", lambda *_args: "□□□□□□□")
+    started_books = AsyncMock(return_value=[BookProgress(book(), 12)])
+    monkeypatch.setattr(common.books_repo, "started_books", started_books)
+    render = AsyncMock()
+    monkeypatch.setattr(common, "show", render)
+    database = session()
+
+    async def run():
+        event = message("home", group=group)
+        await common.render_home(event, database, event.from_user)
+
+    asyncio.run(run())
+
+    rendered_text, markup = render.await_args.args[1:]
+    if group:
+        started_books.assert_not_awaited()
+        assert "Synthetic book" not in rendered_text
+    else:
+        started_books.assert_awaited_once_with(database, 777)
+        assert "Synthetic book" in rendered_text
+        callbacks = {
+            button.callback_data
+            for row in markup.inline_keyboard
+            for button in row
+            if button.callback_data
+        }
+        assert "book:log:1" in callbacks
 
 
 def book(book_id=1):
@@ -138,6 +183,56 @@ def test_group_library_menu_does_not_publish_the_shelf(dispatcher, telegram, mon
         query.assert_not_awaited()
 
     asyncio.run(run())
+
+
+def test_group_catalog_search_menu_explains_private_chat(dispatcher, telegram, monkeypatch):
+    bot, replies = telegram
+    search = AsyncMock(side_effect=AssertionError("group input must not search the catalog"))
+    monkeypatch.setattr(catalog.book_catalog, "search", search)
+
+    async def run():
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=message("🔎 پیدا کردن کتاب", group=True)),
+            session=session(),
+        )
+
+    asyncio.run(run())
+
+    replies.assert_awaited_once_with(texts.BOOK_PRIVATE_ONLY)
+    search.assert_not_awaited()
+
+
+def test_social_progress_toggle_updates_the_visible_state(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    privacy = SimpleNamespace(discoverable=False, show_progress="none")
+    monkeypatch.setattr(
+        social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)
+    )
+
+    async def set_visibility(_session, _user_id, value):
+        privacy.show_progress = value
+        return privacy
+
+    monkeypatch.setattr(social_reading.social_repo, "set_progress_visibility", set_visibility)
+    render = AsyncMock()
+    monkeypatch.setattr(social_reading, "show", render)
+    database = session()
+
+    async def run():
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=callback("social:progress:toggle")),
+            session=database,
+        )
+
+    asyncio.run(run())
+
+    assert privacy.show_progress == "approximate"
+    database.commit.assert_awaited_once()
+    CallbackQuery.answer.assert_awaited_once_with("پیشرفت تقریبی فعال شد.")
+    markup = render.await_args.args[2]
+    assert markup.inline_keyboard[1][0].text == "پیشرفت: تقریبی"
 
 
 def test_library_callback_without_a_chat_cannot_access_books(dispatcher, telegram):

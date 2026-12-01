@@ -287,6 +287,19 @@ def test_book_note_display_escapes_title_and_user_text():
     assert "&lt;b&gt;private&lt;/b&gt; &amp; personal" in rendered
 
 
+def test_buddy_intro_discloses_reading_status_and_streak():
+    assert "وضعیت مطالعهٔ امروز" in texts.BUDDY_INTRO
+    assert "استریک" in texts.BUDDY_INTRO
+
+
+def test_insights_menu_only_promises_the_available_weekly_card():
+    rendered = texts.insights_menu(5, 12, 1)
+
+    assert "کارت این هفته" in rendered
+    assert "عکس" in rendered
+    assert "ارسال خودکار" in rendered
+
+
 def test_inline_button_styles_are_consistent_by_action():
     home = keyboards.home_kb(read_today=False)
     home_buttons = [button for row in home.inline_keyboard for button in row]
@@ -305,6 +318,42 @@ def test_inline_button_styles_are_consistent_by_action():
     restore = archived.inline_keyboard[0][0]
     assert restore.callback_data == "book:restore:7"
     assert restore.style == "success"
+
+
+def test_home_offers_direct_page_logging_for_started_books():
+    for read_today in (False, True):
+        home = keyboards.home_kb(
+            read_today=read_today,
+            reading_books=[(42, "A current book")],
+        )
+        buttons = [button for row in home.inline_keyboard for button in row]
+        callbacks = {button.callback_data for button in buttons}
+
+        assert "book:log:42" in callbacks
+        assert any("A current book" in button.text for button in buttons)
+        assert ("read" not in callbacks) is read_today
+
+
+def test_home_without_started_books_keeps_daily_read_and_offers_the_shelf():
+    home = keyboards.home_kb(read_today=False, reading_books=[])
+    callbacks = {
+        button.callback_data
+        for row in home.inline_keyboard
+        for button in row
+        if button.callback_data
+    }
+
+    assert "read" in callbacks
+    assert "books" in callbacks
+
+
+def test_home_does_not_understate_the_number_of_hidden_books():
+    reading_books = tuple((f"Book {index}", index, 100) for index in range(1, 5))
+
+    rendered = texts.home(0, 0, "□□□□□□□", False, 0, reading_books=reading_books)
+
+    assert "برای دیدن بقیه" in rendered
+    assert "کتاب دیگر" not in rendered
 
 
 def test_streak_leaderboard_shows_only_top_25_and_escapes_names():

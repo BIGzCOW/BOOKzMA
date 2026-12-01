@@ -48,3 +48,15 @@ def test_social_profile_and_book_keyboards():
     book_data = [b.callback_data for row in book.inline_keyboard for b in row]
     assert "social:readers:12" in book_data
     assert "social:notes:12" in book_data
+
+
+def test_social_profile_keyboard_shows_current_progress_visibility():
+    expected_labels = {
+        "none": "پیشرفت: پنهان",
+        "approximate": "پیشرفت: تقریبی",
+        "exact": "پیشرفت: دقیق",
+    }
+
+    for visibility, label in expected_labels.items():
+        profile = keyboards.social_profile_kb(True, visibility)
+        assert profile.inline_keyboard[1][0].text == label
