@@ -406,9 +406,7 @@ async def list_open_reports(
     return list(result.all())
 
 
-async def get_report_detail(
-    session: AsyncSession, report_id: int
-) -> SocialReportDetail | None:
+async def get_report_detail(session: AsyncSession, report_id: int) -> SocialReportDetail | None:
     row = (
         await session.execute(
             select(SocialReport, User)
@@ -484,14 +482,11 @@ def _blocked_in_either_direction(viewer_id: int):
 
 
 def _visible_notes_clause(viewer_id: int):
-    return (
-        ((ReadingNote.visibility == "private") & (ReadingNote.user_id == viewer_id))
-        | (
-            (ReadingNote.visibility == "readers")
-            & (ReadingNote.user_id != viewer_id)
-            & (ReadingPrivacySettings.discoverable.is_(True))
-            & (ReadingPrivacySettings.profile_visibility == "readers")
-        )
+    return ((ReadingNote.visibility == "private") & (ReadingNote.user_id == viewer_id)) | (
+        (ReadingNote.visibility == "readers")
+        & (ReadingNote.user_id != viewer_id)
+        & (ReadingPrivacySettings.discoverable.is_(True))
+        & (ReadingPrivacySettings.profile_visibility == "readers")
     )
 
 

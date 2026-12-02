@@ -166,9 +166,7 @@ async def on_social_report_action(
     if report_id > 2_147_483_647:
         await callback.answer(texts.INVALID_ACTION, show_alert=True)
         return
-    if not await social_reading.moderate_report(
-        session, report_id, callback.from_user.id, action
-    ):
+    if not await social_reading.moderate_report(session, report_id, callback.from_user.id, action):
         await callback.answer(texts.INVALID_ACTION, show_alert=True)
         return
     await session.commit()

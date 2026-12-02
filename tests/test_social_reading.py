@@ -257,8 +257,8 @@ def test_activity_toggle_saves_and_renders_opted_in_visibility(monkeypatch):
             discoverable=True,
             show_progress="none",
             show_activity="none",
-                show_current_books="none",
-                show_finished_books="none",
+            show_current_books="none",
+            show_finished_books="none",
         )
         persisted = []
         answers = []

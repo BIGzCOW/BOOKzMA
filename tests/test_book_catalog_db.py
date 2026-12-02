@@ -395,6 +395,7 @@ def test_catalog_outbox_acknowledge_and_record_failure():
 
 def test_catalog_full_sync_outbox_acknowledge_cycle(tmp_path: Path):
     """Full sync_once → outbox flush → Meilisearch acknowledge cycle."""
+
     class FakeMeilisearch:
         def __init__(self) -> None:
             self.documents = {}
@@ -461,6 +462,7 @@ def test_catalog_full_sync_outbox_acknowledge_cycle(tmp_path: Path):
 
 def test_catalog_outbox_flush_then_acknowledge_clears_outbox():
     """Queue outbox ops, flush via FakeMeilisearch, then acknowledge → outbox empty."""
+
     async def run_test() -> None:
         engine = create_async_engine(TEST_DATABASE_URL)
         pool = async_sessionmaker(engine, expire_on_commit=False)

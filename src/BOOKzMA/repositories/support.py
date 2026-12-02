@@ -50,9 +50,7 @@ async def list_ticket_messages(
         SupportEvent.ticket_id == ticket_id,
         SupportEvent.source_message_id.is_not(None),
     )
-    total = await session.scalar(
-        select(func.count()).select_from(SupportEvent).where(*filters)
-    )
+    total = await session.scalar(select(func.count()).select_from(SupportEvent).where(*filters))
     events = list(
         await session.scalars(
             select(SupportEvent)
@@ -115,9 +113,7 @@ async def list_tickets(
     offset: int = 0,
     limit: int = 8,
 ) -> list[SupportTicket]:
-    query = select(SupportTicket).order_by(
-        SupportTicket.updated_at.desc(), SupportTicket.id.desc()
-    )
+    query = select(SupportTicket).order_by(SupportTicket.updated_at.desc(), SupportTicket.id.desc())
     if status_filter is not None:
         query = query.where(SupportTicket.status == status_filter)
     query = query.offset(max(offset, 0)).limit(min(max(limit, 1), 50))

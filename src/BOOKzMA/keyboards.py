@@ -125,9 +125,7 @@ MAIN_PRIMARY_LABELS = [
 ]
 
 
-def menu_kb(
-    is_admin: bool = False, *, contextual: list[str] | None = None
-) -> ReplyKeyboardMarkup:
+def menu_kb(is_admin: bool = False, *, contextual: list[str] | None = None) -> ReplyKeyboardMarkup:
     primary_rows = [
         [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[:2]],
         [KeyboardButton(text=label) for label in MAIN_PRIMARY_LABELS[2:]],
@@ -141,9 +139,7 @@ def menu_kb(
         contextual_row = [KeyboardButton(text=label) for label in contextual]
         contextual_row.append(KeyboardButton(text=f"🏠 {texts.HOME_LABEL}"))
         contextual_row.append(KeyboardButton(text=f"••• {texts.MORE_LABEL}"))
-    return ReplyKeyboardMarkup(
-        keyboard=[*primary_rows, contextual_row], resize_keyboard=True
-    )
+    return ReplyKeyboardMarkup(keyboard=[*primary_rows, contextual_row], resize_keyboard=True)
 
 
 def profile_menu_kb(opt_out: bool) -> ReplyKeyboardMarkup:
@@ -504,13 +500,9 @@ def support_admin_tickets_kb(
     if page_count > 1:
         navigation = []
         if page > 0:
-            navigation.append(
-                _btn("صفحهٔ قبل", f"support:admin:tickets:{status_filter}:{page - 1}")
-            )
+            navigation.append(_btn("صفحهٔ قبل", f"support:admin:tickets:{status_filter}:{page - 1}"))
         if page + 1 < page_count:
-            navigation.append(
-                _btn("صفحهٔ بعد", f"support:admin:tickets:{status_filter}:{page + 1}")
-            )
+            navigation.append(_btn("صفحهٔ بعد", f"support:admin:tickets:{status_filter}:{page + 1}"))
         rows.append(navigation)
     rows.append([_btn("🏠 منوی اصلی", "home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -528,9 +520,7 @@ def support_ticket_detail_kb(
         rows = [[_btn("↩️ پاسخ به کاربر", f"support:reply:{ticket_id}")]]
         rows.append([_btn("🔒 بستن تیکت", f"support:close:{ticket_id}", ButtonStyle.DANGER)])
     else:
-        rows = [
-            [_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]
-        ]
+        rows = [[_btn("🔓 باز کردن تیکت", f"support:reopen:{ticket_id}", ButtonStyle.SUCCESS)]]
     rows.append(
         [
             _btn(
@@ -548,9 +538,7 @@ def support_ticket_detail_kb(
             )
         ]
     )
-    rows.append(
-        [_btn("🔙 بازگشت به لیست", f"support:admin:tickets:{status_filter}:{page}")]
-    )
+    rows.append([_btn("🔙 بازگشت به لیست", f"support:admin:tickets:{status_filter}:{page}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1112,9 +1100,7 @@ def social_profile_kb(
         "کتاب‌های فعلی: عنوان‌ها" if show_current_books == "titles" else "کتاب‌های فعلی: پنهان"
     )
     finished_books_label = (
-        "کتاب‌های تمام‌شده: عنوان‌ها"
-        if show_finished_books == "titles"
-        else "کتاب‌های تمام‌شده: پنهان"
+        "کتاب‌های تمام‌شده: عنوان‌ها" if show_finished_books == "titles" else "کتاب‌های تمام‌شده: پنهان"
     )
     return InlineKeyboardMarkup(
         inline_keyboard=[

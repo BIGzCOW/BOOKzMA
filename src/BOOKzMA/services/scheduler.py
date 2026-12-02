@@ -279,9 +279,7 @@ async def _process_user_weekly_prompt(
             e.retry_after,
         )
         next_attempt = now_utc + timedelta(seconds=e.retry_after)
-        await weekly_deliveries.increment_attempts(
-            session, user_id, last_week_start, next_attempt
-        )
+        await weekly_deliveries.increment_attempts(session, user_id, last_week_start, next_attempt)
         return
     except (TelegramNetworkError, TelegramServerError):
         log.exception("temporary Telegram failure for user %s weekly prompt", user_id)
@@ -289,14 +287,10 @@ async def _process_user_weekly_prompt(
         return
     except TelegramAPIError:
         log.exception("could not send weekly prompt to %s", user_id)
-        await weekly_deliveries.mark_delivery_failed(
-            session, user_id, last_week_start, "api_error"
-        )
+        await weekly_deliveries.mark_delivery_failed(session, user_id, last_week_start, "api_error")
         return
 
-    await weekly_deliveries.mark_delivery_prompted(
-        session, user_id, last_week_start, now_utc
-    )
+    await weekly_deliveries.mark_delivery_prompted(session, user_id, last_week_start, now_utc)
     # KPI روزانه بر مبنای تاریخ UTC، هماهنگ با آنالیتیکس ادمین (D-08)
     from BOOKzMA.repositories.analytics import upsert_insight_usage
 
@@ -307,9 +301,7 @@ async def auto_close_stale_tickets_once(
     bot: Bot, session_pool: async_sessionmaker[AsyncSession]
 ) -> int:
     async with session_pool() as session:
-        resolved = await support_repo.auto_close_stale_tickets(
-            session, days=AUTO_CLOSE_DAYS
-        )
+        resolved = await support_repo.auto_close_stale_tickets(session, days=AUTO_CLOSE_DAYS)
         await session.commit()
     for ticket_id, user_id, category in resolved:
         try:
@@ -317,9 +309,7 @@ async def auto_close_stale_tickets_once(
                 chat_id=user_id,
                 text=texts.SUPPORT_TICKET_RESOLVED_NOTICE.format(
                     ticket_id=fa(ticket_id),
-                    category=texts.SUPPORT_CATEGORIES.get(
-                        category or "", "بدون دسته‌بندی"
-                    ),
+                    category=texts.SUPPORT_CATEGORIES.get(category or "", "بدون دسته‌بندی"),
                 ),
                 reply_markup=keyboards.support_user_reply_kb(ticket_id, status="resolved"),
             )
@@ -328,9 +318,7 @@ async def auto_close_stale_tickets_once(
     return len(resolved)
 
 
-async def auto_close_loop(
-    bot: Bot, session_pool: async_sessionmaker[AsyncSession]
-) -> None:
+async def auto_close_loop(bot: Bot, session_pool: async_sessionmaker[AsyncSession]) -> None:
     """Resolve open tickets with no activity for AUTO_CLOSE_DAYS."""
     log.info("auto-close loop started")
     while True:

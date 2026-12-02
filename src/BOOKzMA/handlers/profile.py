@@ -22,9 +22,7 @@ from BOOKzMA.services.streak import displayed_streak, longest_streak
 from BOOKzMA.utils import fa, local_today
 
 router = Router()
-SUPPORT_ACTION_RE = re.compile(
-    r"support:(reply|block|continue):(\d{1,20})(?::(\d{1,20}))?"
-)
+SUPPORT_ACTION_RE = re.compile(r"support:(reply|block|continue):(\d{1,20})(?::(\d{1,20}))?")
 SUPPORT_CATEGORY_RE = re.compile(r"support:category:(bug|idea|question|feedback|other)")
 SUPPORT_CLOSE_REOPEN_RE = re.compile(r"support:(close|reopen):(\d{1,20})")
 SUPPORT_CLOSE_ACTION_RE = re.compile(r"support:close_(confirm|cancel|skip):(\d{1,20})")
@@ -332,9 +330,7 @@ async def on_support_category(
     await callback.answer()
     await show(
         callback,
-        texts.SUPPORT_TICKET_OPENED.format(
-            ticket_id=fa(ticket.id), category=category_label
-        ),
+        texts.SUPPORT_TICKET_OPENED.format(ticket_id=fa(ticket.id), category=category_label),
         keyboards.support_cancel_kb(),
     )
 
@@ -361,9 +357,7 @@ async def on_support_continue(
         if isinstance(callback.message, Message):
             try:
                 await callback.message.edit_reply_markup(
-                    reply_markup=keyboards.support_user_reply_kb(
-                        ticket.id, status=ticket.status
-                    )
+                    reply_markup=keyboards.support_user_reply_kb(ticket.id, status=ticket.status)
                 )
             except TelegramAPIError:
                 pass
@@ -434,9 +428,7 @@ async def on_support_message(
         await message.answer(texts.SUPPORT_USER_BLOCKED)
         return
     name = escape(message.from_user.full_name)
-    username = (
-        f" (@{escape(message.from_user.username)})" if message.from_user.username else ""
-    )
+    username = f" (@{escape(message.from_user.username)})" if message.from_user.username else ""
     category = texts.SUPPORT_CATEGORIES.get(
         getattr(ticket, "category", None) or "other", texts.SUPPORT_CATEGORIES["other"]
     )
@@ -510,10 +502,7 @@ async def on_support_reply(
     if (
         ticket is None
         or ticket.status != "open"
-        or (
-            source_message_id is not None
-            and not 1 <= source_message_id <= MAX_TELEGRAM_MESSAGE_ID
-        )
+        or (source_message_id is not None and not 1 <= source_message_id <= MAX_TELEGRAM_MESSAGE_ID)
     ):
         await callback.answer(texts.INVALID_ACTION, show_alert=True)
         return
@@ -727,9 +716,7 @@ async def on_support_close_skip(
     await show(
         callback,
         texts.SUPPORT_TICKET_CLOSED.format(ticket_id=fa(ticket.id)),
-        keyboards.support_ticket_detail_kb(
-            ticket.id, "closed", ticket.user_id, blocked
-        ),
+        keyboards.support_ticket_detail_kb(ticket.id, "closed", ticket.user_id, blocked),
     )
 
 
@@ -861,7 +848,9 @@ async def on_support_reopen(
             await callback.message.edit_reply_markup(
                 reply_markup=(
                     keyboards.support_ticket_detail_kb(
-                        ticket.id, "open", ticket.user_id,
+                        ticket.id,
+                        "open",
+                        ticket.user_id,
                         await support_repo.is_blocked(session, ticket.user_id),
                     )
                     if is_admin
@@ -907,9 +896,7 @@ async def _show_support_admin_tickets(
     await show(
         event,
         text,
-        keyboards.support_admin_tickets_kb(
-            tickets, status_filter, page, page_count, counts
-        ),
+        keyboards.support_admin_tickets_kb(tickets, status_filter, page, page_count, counts),
     )
 
 
@@ -972,9 +959,7 @@ async def on_support_admin_ticket(
             name=escape(user.display_name if user and user.display_name else "کاربر"),
             username=(f" (@{escape(user.username)})" if user and user.username else ""),
             user_id=ticket.user_id,
-            category=texts.SUPPORT_CATEGORIES.get(
-                ticket.category or "", "بدون دسته‌بندی"
-            ),
+            category=texts.SUPPORT_CATEGORIES.get(ticket.category or "", "بدون دسته‌بندی"),
             status={"open": "باز", "resolved": "حل‌شده", "closed": "بسته"}.get(
                 ticket.status, ticket.status
             ),

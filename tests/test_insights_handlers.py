@@ -134,9 +134,7 @@ class TestInsightsCallbacks:
         Message.edit_text.assert_awaited()
         assert "بینش مطالعه" in Message.edit_text.await_args.args[0]
 
-    def test_weekly_card_is_rendered_for_a_valid_past_week(
-        self, dispatcher, telegram, user, card
-    ):
+    def test_weekly_card_is_rendered_for_a_valid_past_week(self, dispatcher, telegram, user, card):
         feed(dispatcher, telegram, f"insights:weekly:{LAST_WEEK.isoformat()}")
         card.assert_awaited_once()
         assert card.await_args.args[3] == LAST_WEEK + timedelta(days=6)
@@ -170,9 +168,7 @@ class TestInsightsCallbacks:
         assert CallbackQuery.answer.await_args.args[0] == texts.insights_invalid_week()
         assert CallbackQuery.answer.await_args.kwargs.get("show_alert") is True
 
-    def test_generator_failure_falls_back_to_text(
-        self, dispatcher, telegram, user, monkeypatch
-    ):
+    def test_generator_failure_falls_back_to_text(self, dispatcher, telegram, user, monkeypatch):
         monkeypatch.setattr(
             insights,
             "generate_weekly_card_image",
@@ -184,9 +180,7 @@ class TestInsightsCallbacks:
         Message.edit_text.assert_awaited()
         assert Message.edit_text.await_args.args[0] == texts.insights_fallback_weekly()
 
-    def test_toggle_flips_the_opt_out_flag_and_commits(
-        self, dispatcher, telegram, user, card
-    ):
+    def test_toggle_flips_the_opt_out_flag_and_commits(self, dispatcher, telegram, user, card):
         used = feed(dispatcher, telegram, "insights:weekly:toggle")
         card.assert_not_awaited()
         assert user.weekly_summary_opt_out is True

@@ -115,12 +115,18 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 assert private_profile is not None
                 assert private_profile.current_books == ()
                 assert private_profile.finished_books == ()
-                assert await social_reading.report_target(
-                    session, reader_id, "note", note_id, "privacy"
-                ) == "saved"
-                assert await social_reading.report_target(
-                    session, reader_id, "note", note_id, "privacy"
-                ) == "duplicate"
+                assert (
+                    await social_reading.report_target(
+                        session, reader_id, "note", note_id, "privacy"
+                    )
+                    == "saved"
+                )
+                assert (
+                    await social_reading.report_target(
+                        session, reader_id, "note", note_id, "privacy"
+                    )
+                    == "duplicate"
+                )
                 report = await session.scalar(
                     select(SocialReport).where(SocialReport.reporter_id == reader_id)
                 )
@@ -131,12 +137,8 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 assert detail.note.text == "A shared reflection"
 
             async with pool.begin() as session:
-                await social_reading.set_book_visibility(
-                    session, author_id, "current", "titles"
-                )
-                await social_reading.set_book_visibility(
-                    session, author_id, "finished", "titles"
-                )
+                await social_reading.set_book_visibility(session, author_id, "current", "titles")
+                await social_reading.set_book_visibility(session, author_id, "finished", "titles")
                 reader_book = await session.scalar(
                     select(UserBook).where(UserBook.user_id == reader_id)
                 )
@@ -152,15 +154,22 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 reader_book = await session.scalar(
                     select(UserBook).where(UserBook.user_id == reader_id)
                 )
-                assert await social_reading.visible_notes_for_book(
-                    session, reader_id, reader_book
-                ) == []
-                assert await social_reading.reader_profile_for_book(
-                    session, reader_id, author_id, reader_book, date.today()
-                ) is None
-                assert await social_reading.report_target(
-                    session, reader_id, "profile", author_id, "abuse"
-                ) == "invalid"
+                assert (
+                    await social_reading.visible_notes_for_book(session, reader_id, reader_book)
+                    == []
+                )
+                assert (
+                    await social_reading.reader_profile_for_book(
+                        session, reader_id, author_id, reader_book, date.today()
+                    )
+                    is None
+                )
+                assert (
+                    await social_reading.report_target(
+                        session, reader_id, "profile", author_id, "abuse"
+                    )
+                    == "invalid"
+                )
 
             async with pool.begin() as session:
                 assert await social_reading.moderate_report(
@@ -180,11 +189,12 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 await session.execute(delete(User).where(User.id == reader_id))
             async with pool() as session:
                 assert await session.get(SocialReport, report_id) is None
-                assert await session.scalar(
-                    select(SocialBlock.blocker_id).where(
-                        SocialBlock.blocker_id == reader_id
+                assert (
+                    await session.scalar(
+                        select(SocialBlock.blocker_id).where(SocialBlock.blocker_id == reader_id)
                     )
-                ) is None
+                    is None
+                )
 
             async with pool.begin() as session:
                 await session.execute(delete(User).where(User.id == author_id))

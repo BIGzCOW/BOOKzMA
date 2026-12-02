@@ -165,10 +165,7 @@ def test_run_backup_success_rotates_old_dumps(monkeypatch, tmp_path):
     assert calls[0][0] == "pg_dump"
     assert info.name.startswith("pgdump_")
     assert info.name.endswith(".sql.gz")
-    files = sorted(
-        f for f in _os.listdir(backup_dir)
-        if f != "pgbackup.lock"
-    )
+    files = sorted(f for f in _os.listdir(backup_dir) if f != "pgbackup.lock")
     assert len(files) == 3
     assert all(f.startswith("pgdump_") and f.endswith(".sql.gz") for f in files)
     with gzip.open(Path(backup_dir) / files[-1], "rb") as fh:

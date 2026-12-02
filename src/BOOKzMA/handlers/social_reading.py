@@ -105,13 +105,11 @@ async def _render_readers(callback: CallbackQuery, session: AsyncSession, book_i
             if match.show_progress == "exact"
             else (match.pages_read // 10 * 10 if match.show_progress == "approximate" else 0)
         )
-        activity_visible = (
-            match.show_activity == "today" and match.today
-        ) or (match.show_activity == "week" and match.week_active)
-        activity_today = match.today if activity_visible else None
-        line = texts.social_reader_name(
-            match.user.display_name, progress_text, activity_today
+        activity_visible = (match.show_activity == "today" and match.today) or (
+            match.show_activity == "week" and match.week_active
         )
+        activity_today = match.today if activity_visible else None
+        line = texts.social_reader_name(match.user.display_name, progress_text, activity_today)
         lines.append(line)
     await show(
         callback,
@@ -217,9 +215,9 @@ async def on_reader_profile(callback: CallbackQuery, session: AsyncSession) -> N
         if match.show_progress == "approximate"
         else 0
     )
-    activity_visible = (
-        match.show_activity == "today" and match.today
-    ) or (match.show_activity == "week" and match.week_active)
+    activity_visible = (match.show_activity == "today" and match.today) or (
+        match.show_activity == "week" and match.week_active
+    )
     activity_today = match.today if activity_visible else None
     await callback.answer()
     await show(
@@ -390,9 +388,7 @@ async def on_progress_toggle(callback: CallbackQuery, session: AsyncSession) -> 
 async def on_activity_toggle(callback: CallbackQuery, session: AsyncSession) -> None:
     privacy = await social_repo.get_or_create_privacy(session, callback.from_user.id)
     next_value = {"none": "today", "today": "week", "week": "none"}[privacy.show_activity]
-    privacy = await social_repo.set_activity_visibility(
-        session, callback.from_user.id, next_value
-    )
+    privacy = await social_repo.set_activity_visibility(session, callback.from_user.id, next_value)
     await session.commit()
     labels = {
         "none": texts.SOCIAL_ACTIVITY_HIDDEN,
@@ -596,10 +592,7 @@ async def on_social_report(callback: CallbackQuery, session: AsyncSession) -> No
     if cancel_match is not None:
         target_type, raw_target_id, raw_book_id = cancel_match.groups()
         target_maximum = 9_223_372_036_854_775_807 if target_type == "profile" else 2_147_483_647
-        if (
-            _bounded_id(raw_target_id, target_maximum) is None
-            or _bounded_id(raw_book_id) is None
-        ):
+        if _bounded_id(raw_target_id, target_maximum) is None or _bounded_id(raw_book_id) is None:
             await callback.answer(texts.INVALID_ACTION, show_alert=True)
             return
         book_id = int(raw_book_id)
@@ -946,9 +939,9 @@ async def on_book_hub_reader(callback: CallbackQuery, session: AsyncSession) -> 
         if match_obj.show_progress == "approximate"
         else 0
     )
-    activity_visible = (
-        match_obj.show_activity == "today" and match_obj.today
-    ) or (match_obj.show_activity == "week" and match_obj.week_active)
+    activity_visible = (match_obj.show_activity == "today" and match_obj.today) or (
+        match_obj.show_activity == "week" and match_obj.week_active
+    )
     activity_today = match_obj.today if activity_visible else None
     await callback.answer()
     await show(
