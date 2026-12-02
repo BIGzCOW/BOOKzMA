@@ -432,9 +432,7 @@ def create_app(
             select(Reminder).where(Reminder.user_id == user.id).order_by(Reminder.remind_at)
         )
         freezes_data = await session.execute(
-            select(StreakFreeze)
-            .where(StreakFreeze.user_id == user.id)
-            .order_by(StreakFreeze.day)
+            select(StreakFreeze).where(StreakFreeze.user_id == user.id).order_by(StreakFreeze.day)
         )
         badges_data = await session.execute(
             select(Badge).where(Badge.user_id == user.id).order_by(Badge.awarded_day)

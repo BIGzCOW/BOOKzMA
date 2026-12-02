@@ -90,9 +90,7 @@ class FakeBot:
 
 
 def delivery(status="pending", attempts=0, next_attempt_at=None):
-    return SimpleNamespace(
-        status=status, attempts=attempts, next_attempt_at=next_attempt_at
-    )
+    return SimpleNamespace(status=status, attempts=attempts, next_attempt_at=next_attempt_at)
 
 
 def _run(coro):
@@ -115,9 +113,12 @@ class TestWeeklyPromptWindow:
         assert scheduler.in_weekly_prompt_window_utc(moment) is inside
 
     def test_window_does_not_open_on_a_normal_weekday(self):
-        assert scheduler.in_weekly_prompt_window_utc(
-            datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
-        ) is False
+        assert (
+            scheduler.in_weekly_prompt_window_utc(
+                datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
+            )
+            is False
+        )
 
 
 class TestWeeklyPromptWeekStart:
@@ -182,9 +183,7 @@ class TestProcessUserWeeklyPrompt:
             calls["kpi"].append((day, kind, kwargs))
 
         monkeypatch.setattr(scheduler, "local_now", lambda _tz: LOCAL_TEHRAN)
-        monkeypatch.setattr(
-            scheduler.weekly_deliveries, "get_or_create_delivery", get_or_create
-        )
+        monkeypatch.setattr(scheduler.weekly_deliveries, "get_or_create_delivery", get_or_create)
         monkeypatch.setattr(scheduler.weekly_deliveries, "mark_delivery_prompted", mark_prompted)
         monkeypatch.setattr(scheduler.weekly_deliveries, "mark_delivery_failed", mark_failed)
         monkeypatch.setattr(scheduler.weekly_deliveries, "increment_attempts", increment)
@@ -271,11 +270,7 @@ class TestProcessUserWeeklyPrompt:
         calls, _ = self._call(monkeypatch, bot=bot)
         assert bot.sent == []
         if expected_call == "failed":
-            expected = (
-                "user_blocked"
-                if isinstance(error, TelegramForbiddenError)
-                else "api_error"
-            )
+            expected = "user_blocked" if isinstance(error, TelegramForbiddenError) else "api_error"
             assert calls["failed"] == [(777, LAST_WEEK, expected)]
         else:
             assert calls["attempts"] == [(777, LAST_WEEK, None)]
@@ -325,9 +320,7 @@ class TestSendWeeklyPrompts:
         session = FakeSession()
         pool = FakeSessionPool(session)
         outside = datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
-        monkeypatch.setattr(
-            scheduler, "datetime", SimpleNamespace(now=lambda _tz=None: outside)
-        )
+        monkeypatch.setattr(scheduler, "datetime", SimpleNamespace(now=lambda _tz=None: outside))
         _run(scheduler._send_weekly_prompts(FakeBot(), pool))
         assert pool.opened == 0
         assert session.commits == 0

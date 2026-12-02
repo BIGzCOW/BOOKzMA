@@ -263,11 +263,7 @@ def test_mesbak_goal_keyboard_has_valid_rows_and_callbacks():
 
 def test_mesbak_time_keyboard_returns_to_settings():
     keyboard = keyboards.mesbak_time_kb(1, set())
-    callbacks = {
-        button.callback_data
-        for row in keyboard.inline_keyboard
-        for button in row
-    }
+    callbacks = {button.callback_data for row in keyboard.inline_keyboard for button in row}
     assert "mesbak:settings" in callbacks
 
 

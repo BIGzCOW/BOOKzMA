@@ -22,13 +22,23 @@ MARGIN = 64
 SS = 2  # رندر ۲ برابر و کوچک‌کردن => لبه‌های کاملاً نرم
 
 MONTHS = [
-    "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
-    "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
 ]
 WEEKDAY_LABELS = ["د", "س", "چ", "پ", "ج", "ش", "ی"]  # date.weekday(): دوشنبه=۰
 
-RING_FROM = Color(52, 211, 153)   # mint
-RING_TO = Color(56, 189, 248)     # sky
+RING_FROM = Color(52, 211, 153)  # mint
+RING_TO = Color(56, 189, 248)  # sky
 
 
 def p(v: float) -> int:
@@ -62,11 +72,10 @@ def _format_date_range(start: date, end: date) -> str:
 
 # ---------- پس‌زمینه ----------
 
+
 def _glow(img, cx, cy, r, rgb, alpha):
     layer = Image.new("RGBA", img.size, (*rgb, 0))
-    ImageDraw.Draw(layer).ellipse(
-        (p(cx - r), p(cy - r), p(cx + r), p(cy + r)), fill=(*rgb, alpha)
-    )
+    ImageDraw.Draw(layer).ellipse((p(cx - r), p(cy - r), p(cx + r), p(cy + r)), fill=(*rgb, alpha))
     layer = layer.filter(ImageFilter.GaussianBlur(p(r * 0.5)))
     img.paste(layer.convert("RGB"), (0, 0), layer.getchannel("A"))
 
@@ -91,7 +100,8 @@ def _shadows(img, boxes, radius=32):
     for x0, y0, x1, y1 in boxes:
         d.rounded_rectangle(
             (p(x0 + 6), p(y0 + 16), p(x1 - 6), p(y1 + 16)),
-            radius=p(radius), fill=(0, 0, 0, 120),
+            radius=p(radius),
+            fill=(0, 0, 0, 120),
         )
     layer = layer.filter(ImageFilter.GaussianBlur(p(24)))
     img.paste(layer.convert("RGB"), (0, 0), layer.getchannel("A"))
@@ -100,17 +110,22 @@ def _shadows(img, boxes, radius=32):
 def _glass(draw, box, radius=32):
     x0, y0, x1, y1 = box
     draw.rounded_rectangle(
-        (p(x0), p(y0), p(x1), p(y1)), radius=p(radius),
-        fill=(255, 255, 255, 18), outline=(255, 255, 255, 40), width=p(2),
+        (p(x0), p(y0), p(x1), p(y1)),
+        radius=p(radius),
+        fill=(255, 255, 255, 18),
+        outline=(255, 255, 255, 40),
+        width=p(2),
     )
     # خط نور ظریف لبهٔ بالا
     draw.line(
         (p(x0 + radius), p(y0 + 1), p(x1 - radius), p(y0 + 1)),
-        fill=(255, 255, 255, 60), width=p(2),
+        fill=(255, 255, 255, 60),
+        width=p(2),
     )
 
 
 # ---------- المان‌های بصری ----------
+
 
 def _ring(draw, cx, cy, r, thick, frac, c0, c1):
     bbox = (p(cx - r), p(cy - r), p(cx + r), p(cy + r))
@@ -161,6 +176,7 @@ def _icon_badge(draw, cx, cy, color: Color, glyph):
 
 # ---------- کارت اصلی ----------
 
+
 def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
     img = _background()
 
@@ -187,13 +203,19 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
     # --- هدر (راست) + برند (چپ) ---
     draw_text(draw, (p(inner_r), p(56)), shape_text("خلاصهٔ هفتگی مطالعه"), f_title, primary, "ra")
     draw_text(
-        draw, (p(inner_r), p(136)),
+        draw,
+        (p(inner_r), p(136)),
         shape_text(_format_date_range(summary["start"], summary["end"])),
-        f_sub, secondary, "ra",
+        f_sub,
+        secondary,
+        "ra",
     )
     draw.rounded_rectangle(
-        (p(inner_l), p(66), p(inner_l + 196), p(118)), radius=p(26),
-        fill=(255, 255, 255, 22), outline=(255, 255, 255, 46), width=p(2),
+        (p(inner_l), p(66), p(inner_l + 196), p(118)),
+        radius=p(26),
+        fill=(255, 255, 255, 22),
+        outline=(255, 255, 255, 46),
+        width=p(2),
     )
     draw_text(draw, (p(inner_l + 98), p(92)), "BOOKzMA", get_font("bold", p(25)), primary, "mm")
 
@@ -269,8 +291,12 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
         is_future = d > today
 
         draw_text(
-            draw, (p(ccx), p(cy0 + 125)), shape_text(WEEKDAY_LABELS[d.weekday()]),
-            f_small, primary if is_today else (secondary if not is_future else dim), "mm",
+            draw,
+            (p(ccx), p(cy0 + 125)),
+            shape_text(WEEKDAY_LABELS[d.weekday()]),
+            f_small,
+            primary if is_today else (secondary if not is_future else dim),
+            "mm",
         )
 
         box = (
@@ -294,13 +320,17 @@ def generate_weekly_card(summary: dict, user_name: str = "") -> bytes:
             r2 = circle_r + 10
             draw.ellipse(
                 (p(ccx - r2), p(circle_cy - r2), p(ccx + r2), p(circle_cy + r2)),
-                outline=C["accent"].as_tuple(), width=p(3),
+                outline=C["accent"].as_tuple(),
+                width=p(3),
             )
 
         draw_text(
-            draw, (p(ccx), p(circle_cy + circle_r + 40)),
-            shape_text(_digits(_to_jalali(d)[2])), f_small,
-            primary if is_today else (secondary if not is_future else dim), "mm",
+            draw,
+            (p(ccx), p(circle_cy + circle_r + 40)),
+            shape_text(_digits(_to_jalali(d)[2])),
+            f_small,
+            primary if is_today else (secondary if not is_future else dim),
+            "mm",
         )
 
     # --- فوتر ---

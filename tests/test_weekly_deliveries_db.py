@@ -212,9 +212,7 @@ def test_weekly_prompt_loop_skips_opted_out_unavailable_and_out_of_window_users(
                 rows = {
                     row.user_id: row
                     for row in await session.scalars(
-                        select(WeeklySummaryDelivery).where(
-                            WeeklySummaryDelivery.user_id.in_(ids)
-                        )
+                        select(WeeklySummaryDelivery).where(WeeklySummaryDelivery.user_id.in_(ids))
                     )
                 }
                 assert set(rows) == {eligible}

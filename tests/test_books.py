@@ -47,7 +47,6 @@ def test_support_ticket_list_filters_sorts_and_paginates():
         assert "ORDER BY support_tickets.updated_at DESC, support_tickets.id DESC" in sql
         assert "LIMIT 8 OFFSET 8" in sql
 
-
     asyncio.run(run())
 
 
@@ -60,9 +59,7 @@ def test_support_ticket_history_query_pages_message_refs_only():
     )
 
     async def run():
-        events, total = await support_repo.list_ticket_messages(
-            session, 70, offset=5, limit=5
-        )
+        events, total = await support_repo.list_ticket_messages(session, 70, offset=5, limit=5)
 
         count_query = session.scalar.await_args.args[0]
         page_query = session.scalars.await_args.args[0]
@@ -118,9 +115,7 @@ def test_support_category_creates_a_new_ticket_number_each_time():
 
 
 def test_support_auto_resolve_uses_last_activity_not_ticket_age(monkeypatch):
-    ticket = SimpleNamespace(
-        id=8, user_id=70, status="open", closed_at=None, category="bug"
-    )
+    ticket = SimpleNamespace(id=8, user_id=70, status="open", closed_at=None, category="bug")
     session = SimpleNamespace(
         scalars=AsyncMock(return_value=[ticket.id]),
         get=AsyncMock(return_value=ticket),

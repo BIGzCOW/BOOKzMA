@@ -102,9 +102,7 @@ async def on_insights_weekly_toggle(callback: CallbackQuery, session: AsyncSessi
     user.weekly_summary_opt_out = not user.weekly_summary_opt_out
     await session.commit()
 
-    await callback.answer(
-        texts.weekly_summary_opt_out_confirm(user.weekly_summary_opt_out)
-    )
+    await callback.answer(texts.weekly_summary_opt_out_confirm(user.weekly_summary_opt_out))
     freeze_balance = await streak_freezes.balance(session, user.id)
     await show(
         callback,

@@ -14,9 +14,7 @@ async def main_async(settings: Settings) -> int:
     except BackupError as exc:
         print(f"خطا در بکاپ: {exc}", file=sys.stderr)
         return 1
-    print(
-        f"بکاپ انجام شد: {info.name} ({info.size_bytes:,} بایت) در {info.path}"
-    )
+    print(f"بکاپ انجام شد: {info.name} ({info.size_bytes:,} بایت) در {info.path}")
     return 0
 
 

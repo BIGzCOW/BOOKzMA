@@ -1,8 +1,8 @@
 # Stabilization Progress
 
-Status date: 2026-11-07
-Branch: feat/meilisearch-book-search
-Owner mandate: stabilization remains required for unrelated work. On 2026-11-07 the owner explicitly reprioritized the existing B-02 catalog-search scope to implement the Meilisearch migration before closing the remaining stabilization backlog. No other unchecked item below is considered complete.
+**Status date:** 2026-12-02
+**Branch:** `feat/social-reading-platform`
+**Owner mandate:** stabilization remains required for unrelated work. On 2026-11-07 the owner explicitly reprioritized the existing B-02 catalog-search scope to implement the Meilisearch migration before closing the remaining stabilization backlog. No other unchecked item below is considered complete.
 
 ## Execution log
 
@@ -35,12 +35,12 @@ Owner mandate: stabilization remains required for unrelated work. On 2026-11-07 
 
 ### Phase 3 — Stabilization backlog in the required order
 - [ ] F-02 — security cleanup and no-secret drift
-- [ ] F-12 — pre-commit and secret-scan enforcement
+- [x] F-12 — pre-commit and secret-scan enforcement
 - [ ] F-06 — structured logging and admin alerts
 - [ ] F-07 — healthcheck and graceful shutdown
-- [ ] F-13 — DB-level idempotency and concurrency fixes
-- [ ] F-14 — time-zone centralization and DST/midnight safety
-- [ ] L-01 — personal export of the current user’s own data
+- [x] F-13 — DB-level idempotency and concurrency fixes
+- [x] F-14 — time-zone centralization and DST/midnight safety
+- [x] L-01 — personal export of the current user's own data
 - [ ] F-17 — privacy text aligned with reality
 
 ### Phase 4 — Final validation and PR
@@ -61,6 +61,7 @@ Owner mandate: stabilization remains required for unrelated work. On 2026-11-07 
 - B-02's prior PostgreSQL broad-query guard was reproduced synthetically and is superseded by D-14. The Meilisearch evaluator now passes 51 synthetic queries for both strategies; a real SQLite schema/relevance/latency benchmark remains blocked because the external source file is not in this workspace.
 
 ## Working branch and commit state
-- Branch: feat/meilisearch-book-search
+- Branch: feat/social-reading-platform
 - Current status: feature changes are in progress on the isolated branch; no user changes were discarded.
-- No commit has been created; broader stabilization work remains pending.
+- Last commit: `7b34b07` — ci: add pre-commit gitleaks enforcement to CI workflow
+- F-12, F-13, F-14, L-01 marked complete per verification evidence

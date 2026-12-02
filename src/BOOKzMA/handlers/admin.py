@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers.common import show
-from BOOKzMA.repositories import analytics, broadcasts, freeze_gifts
+from BOOKzMA.repositories import analytics, broadcasts, freeze_gifts, social_reading
 from BOOKzMA.services import backup as backup_service
 from BOOKzMA.services.backup import BackupError
 from BOOKzMA.utils import local_today, parse_positive_int
@@ -23,6 +23,12 @@ log = logging.getLogger(__name__)
 MAX_BROADCAST_LENGTH = 3500
 RESTORE_INDEX_RE = re.compile(r"admin:restore_(ask|ready):(\d{1,3})")
 FREEZE_GIFT_CALLBACK_RE = re.compile(r"admin:freeze:(confirm|cancel):(\d{1,10})")
+SOCIAL_REPORTS_RE = re.compile(r"admin:social:reports(?::(\d{1,9}))?")
+SOCIAL_REPORT_DETAIL_RE = re.compile(r"admin:social:report:(\d{1,10}):(\d{1,9})")
+SOCIAL_REPORT_ACTION_RE = re.compile(
+    r"admin:social:report:action:(review|dismiss|hide_note):(\d{1,10}):(\d{1,9})"
+)
+SOCIAL_REPORT_PAGE_SIZE = 8
 
 
 class NewBroadcast(StatesGroup):
@@ -84,6 +90,99 @@ async def on_admin_stats(
         return
     await callback.answer()
     await show_admin(callback, session)
+
+
+@router.callback_query(F.data.startswith("admin:social:reports"))
+async def on_social_reports(
+    callback: CallbackQuery, session: AsyncSession, settings: Settings
+) -> None:
+    if not _authorize(callback.from_user.id, settings, "social_reports_list"):
+        await callback.answer("دسترسی نداری.", show_alert=True)
+        return
+    match = SOCIAL_REPORTS_RE.fullmatch(callback.data or "")
+    offset = int(match[1] or "0") if match else -1
+    if offset < 0 or offset > 2_147_483_647:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    reports = await social_reading.list_open_reports(
+        session, limit=SOCIAL_REPORT_PAGE_SIZE, offset=offset
+    )
+    await callback.answer()
+    await show(
+        callback,
+        texts.social_report_queue(reports, offset),
+        keyboards.social_report_queue_kb(
+            reports,
+            offset,
+            has_next=len(reports) == SOCIAL_REPORT_PAGE_SIZE,
+        ),
+    )
+
+
+@router.callback_query(F.data.regexp(SOCIAL_REPORT_DETAIL_RE))
+async def on_social_report_detail(
+    callback: CallbackQuery, session: AsyncSession, settings: Settings
+) -> None:
+    if not _authorize(callback.from_user.id, settings, "social_report_detail"):
+        await callback.answer("دسترسی نداری.", show_alert=True)
+        return
+    match = SOCIAL_REPORT_DETAIL_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    report_id, offset = int(match[1]), int(match[2])
+    if report_id > 2_147_483_647:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    detail = await social_reading.get_report_detail(session, report_id)
+    if detail is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    await callback.answer()
+    await show(
+        callback,
+        texts.social_report_detail(detail),
+        keyboards.social_report_detail_kb(
+            report_id,
+            offset,
+            detail.report.status,
+            detail.report.target_type,
+        ),
+    )
+
+
+@router.callback_query(F.data.startswith("admin:social:report:action:"))
+async def on_social_report_action(
+    callback: CallbackQuery, session: AsyncSession, settings: Settings
+) -> None:
+    if not _authorize(callback.from_user.id, settings, "social_report_action"):
+        await callback.answer("دسترسی نداری.", show_alert=True)
+        return
+    match = SOCIAL_REPORT_ACTION_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    action, report_id, offset = match[1], int(match[2]), int(match[3])
+    if report_id > 2_147_483_647:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    if not await social_reading.moderate_report(session, report_id, callback.from_user.id, action):
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    await session.commit()
+    await callback.answer(texts.SOCIAL_REPORT_MODERATED)
+    reports = await social_reading.list_open_reports(
+        session, limit=SOCIAL_REPORT_PAGE_SIZE, offset=offset
+    )
+    await show(
+        callback,
+        texts.social_report_queue(reports, offset),
+        keyboards.social_report_queue_kb(
+            reports,
+            offset,
+            has_next=len(reports) == SOCIAL_REPORT_PAGE_SIZE,
+        ),
+    )
 
 
 @router.callback_query(F.data == "admin:freeze:gift")

@@ -62,14 +62,17 @@ BOOK_FORM_STATES = frozenset(
 )
 
 
-@router.message(F.chat.type != "private", F.text.in_(
-    {
-        f"📚 {texts.LIBRARY}",
-        "📚 کتابخانه من",
-        "📚 کتابخانهٔ من",
-        "📚 کتابهای من",
-    }
-))
+@router.message(
+    F.chat.type != "private",
+    F.text.in_(
+        {
+            f"📚 {texts.LIBRARY}",
+            "📚 کتابخانه من",
+            "📚 کتابخانهٔ من",
+            "📚 کتابهای من",
+        }
+    ),
+)
 async def on_group_books(message: Message) -> None:
     await message.answer(texts.BOOK_PRIVATE_ONLY)
 

@@ -98,7 +98,6 @@ def test_home_shows_started_books_only_in_private_chat(monkeypatch, group):
         await common.render_home(event, database, event.from_user)
 
     asyncio.run(run())
-
     rendered_text, markup = render.await_args.args[1:]
     if group:
         started_books.assert_not_awaited()
@@ -113,6 +112,137 @@ def test_home_shows_started_books_only_in_private_chat(monkeypatch, group):
             if button.callback_data
         }
         assert "book:log:1" in callbacks
+
+
+def test_social_book_notes_open_note_creation_choice(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    progress = SimpleNamespace(book=SimpleNamespace(title="کتاب آزمایشی"), pages_read=20)
+    privacy = SimpleNamespace(discoverable=True, show_progress="none")
+    monkeypatch.setattr(social_reading.books_repo, "get_progress", AsyncMock(return_value=progress))
+    monkeypatch.setattr(
+        social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)
+    )
+    rendered = AsyncMock()
+    monkeypatch.setattr(social_reading, "show", rendered)
+    database = session()
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=callback("social:note:choose:12")),
+            session=database,
+        )
+        database.commit.assert_awaited_once()
+        markup = rendered.await_args.args[2]
+        payloads = [button.callback_data for row in markup.inline_keyboard for button in row]
+        assert "social:note:private:12" in payloads
+        assert "social:note:readers:12" in payloads
+
+    asyncio.run(run())
+
+
+def test_social_reader_profile_shows_only_consented_fields(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    target_id = 4_600_000_000_000_000_000
+    progress = SimpleNamespace(book=SimpleNamespace(title="Shared <Book>"), pages_read=80)
+    reader_match = SimpleNamespace(
+        user=SimpleNamespace(id=target_id, display_name="Reader"),
+        pages_read=45,
+        today=True,
+        week_active=True,
+        show_progress="none",
+        show_activity="none",
+    )
+    profile = SimpleNamespace(
+        match=reader_match,
+        current_books=("Current <Title>",),
+        finished_books=("Finished & Title",),
+    )
+    monkeypatch.setattr(social_reading.books_repo, "get_progress", AsyncMock(return_value=progress))
+    monkeypatch.setattr(
+        social_reading.users,
+        "get_or_create",
+        AsyncMock(return_value=SimpleNamespace(timezone="Asia/Tehran")),
+    )
+    profile_query = AsyncMock(return_value=profile)
+    monkeypatch.setattr(social_reading.social_repo, "reader_profile_for_book", profile_query)
+    rendered = AsyncMock()
+    monkeypatch.setattr(social_reading, "show", rendered)
+
+    async def run():
+        await dispatcher.feed_update(
+            bot,
+            Update(
+                update_id=4,
+                callback_query=callback(f"social:reader:{target_id}:12"),
+            ),
+            session=session(),
+        )
+        profile_query.assert_awaited_once()
+        card = rendered.await_args.args[1]
+        assert "Shared &lt;Book&gt;" in card
+        assert "Current &lt;Title&gt;" in card
+        assert "Finished &amp; Title" in card
+        assert "۴۵ صفحه" not in card
+        assert "امروز" not in card
+        markup = rendered.await_args.args[2]
+        payloads = [button.callback_data for row in markup.inline_keyboard for button in row]
+        assert "social:notes:12" in payloads
+        assert f"social:block:{target_id}" in payloads
+        assert f"social:report:profile:{target_id}:12" in payloads
+
+    asyncio.run(run())
+
+
+def test_social_report_cancel_returns_to_book_notes(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    render_notes = AsyncMock(return_value=True)
+    monkeypatch.setattr(social_reading, "_render_notes", render_notes)
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await dispatcher.feed_update(
+            bot,
+            Update(
+                update_id=2,
+                callback_query=callback("social:report:cancel:note:45:12"),
+            ),
+            session=session(),
+        )
+        render_notes.assert_awaited_once()
+        assert render_notes.await_args.args[1] is not None
+        assert render_notes.await_args.args[2:] == (12, 0)
+
+    asyncio.run(run())
+
+
+def test_social_note_submission_saves_persian_page_and_clears_form(
+    dispatcher, telegram, monkeypatch
+):
+    bot, replies = telegram
+    saved = AsyncMock(return_value=SimpleNamespace(id=44))
+    monkeypatch.setattr(social_reading.social_repo, "create_reading_note", saved)
+    database = session()
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await state.set_state(social_reading.SocialReadingNote.waiting_for_text)
+        await state.update_data(book_id=12, visibility="readers")
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=3, message=message("۱۴۲ | برداشت من از این بخش")),
+            session=database,
+        )
+        saved.assert_awaited_once_with(database, 777, 12, "برداشت من از این بخش", 142, "readers")
+        database.commit.assert_awaited_once()
+        assert await state.get_state() is None
+        assert replies.await_args.args[0] == texts.SOCIAL_NOTE_SAVED
+
+    asyncio.run(run())
 
 
 def book(book_id=1):
@@ -207,7 +337,13 @@ def test_group_catalog_search_menu_explains_private_chat(dispatcher, telegram, m
 
 def test_social_progress_toggle_updates_the_visible_state(dispatcher, telegram, monkeypatch):
     bot, _replies = telegram
-    privacy = SimpleNamespace(discoverable=False, show_progress="none")
+    privacy = SimpleNamespace(
+        discoverable=False,
+        show_progress="none",
+        show_activity="none",
+        show_current_books="none",
+        show_finished_books="none",
+    )
     monkeypatch.setattr(
         social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)
     )
@@ -1080,9 +1216,7 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
         profile.support_repo,
         "get_ticket",
         AsyncMock(
-            return_value=SimpleNamespace(
-                id=ticket_id, user_id=777, status="open", category="bug"
-            )
+            return_value=SimpleNamespace(id=ticket_id, user_id=777, status="open", category="bug")
         ),
     )
     record_message = AsyncMock()
@@ -1116,9 +1250,7 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
         )
         user_state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
         assert await user_state.get_state() is None
-        edit_reply_markup.assert_awaited_once_with(
-            chat_id=777, message_id=101, reply_markup=None
-        )
+        edit_reply_markup.assert_awaited_once_with(chat_id=777, message_id=101, reply_markup=None)
         sent.assert_awaited_once()
         ticket = sent.await_args_list[0]
         assert ticket.kwargs["chat_id"] == admin_id
@@ -1174,9 +1306,7 @@ def test_support_ticket_reaches_admin_and_admin_reply_reaches_user(
             "chat_id": 777,
             "from_chat_id": admin_id,
             "message_id": 202,
-            "reply_parameters": ReplyParameters(
-                message_id=101, allow_sending_without_reply=True
-            ),
+            "reply_parameters": ReplyParameters(message_id=101, allow_sending_without_reply=True),
             "reply_markup": keyboards.support_user_reply_kb(ticket_id),
         }
         assert record_message.await_count == 2
@@ -1441,9 +1571,7 @@ def test_block_action_keeps_closed_ticket_controls(dispatcher, telegram, monkeyp
     monkeypatch.setattr(
         profile.support_repo,
         "get_ticket",
-        AsyncMock(
-            return_value=SimpleNamespace(id=900, user_id=777, status="closed")
-        ),
+        AsyncMock(return_value=SimpleNamespace(id=900, user_id=777, status="closed")),
     )
     edit_markup = AsyncMock()
     monkeypatch.setattr(Message, "edit_reply_markup", edit_markup)
@@ -1454,9 +1582,7 @@ def test_block_action_keeps_closed_ticket_controls(dispatcher, telegram, monkeyp
     admin = User(id=999, is_bot=False, first_name="Admin")
 
     async def run():
-        admin_callback = callback("support:block:900").model_copy(
-            update={"from_user": admin}
-        )
+        admin_callback = callback("support:block:900").model_copy(update={"from_user": admin})
         await dispatcher.feed_update(
             bot,
             Update(update_id=1, callback_query=admin_callback),
@@ -1483,16 +1609,12 @@ def test_support_close_ticket_requires_admin_and_closes(dispatcher, telegram, mo
         profile.support_repo,
         "get_ticket",
         AsyncMock(
-            return_value=SimpleNamespace(
-                id=ticket_id, user_id=777, status="open", category="bug"
-            )
+            return_value=SimpleNamespace(id=ticket_id, user_id=777, status="open", category="bug")
         ),
     )
     monkeypatch.setattr(profile.support_repo, "close_ticket", closed)
     monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
-    monkeypatch.setattr(
-        profile.support_repo, "first_user_message_id", AsyncMock(return_value=101)
-    )
+    monkeypatch.setattr(profile.support_repo, "first_user_message_id", AsyncMock(return_value=101))
     settings = Settings(
         bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
         admin_telegram_ids="999",
@@ -1561,9 +1683,7 @@ def test_support_close_ticket_requires_admin_and_closes(dispatcher, telegram, mo
                 ticket_id="۹۰۰", category=texts.SUPPORT_CATEGORIES["bug"]
             ),
             reply_markup=keyboards.support_user_reply_kb(ticket_id, status="closed"),
-            reply_parameters=ReplyParameters(
-                message_id=101, allow_sending_without_reply=True
-            ),
+            reply_parameters=ReplyParameters(message_id=101, allow_sending_without_reply=True),
         )
 
     asyncio.run(run())
@@ -1574,9 +1694,7 @@ def test_admin_close_comment_is_sent_as_reply_to_original_request(
 ):
     bot, _replies = telegram
     ticket_id = 900
-    ticket = SimpleNamespace(
-        id=ticket_id, user_id=777, status="open", category="bug"
-    )
+    ticket = SimpleNamespace(id=ticket_id, user_id=777, status="open", category="bug")
     copied = AsyncMock()
     sent = AsyncMock()
     edit_text = AsyncMock()
@@ -1639,9 +1757,7 @@ def test_admin_close_comment_is_sent_as_reply_to_original_request(
             chat_id=777,
             from_chat_id=999,
             message_id=303,
-            reply_parameters=ReplyParameters(
-                message_id=101, allow_sending_without_reply=True
-            ),
+            reply_parameters=ReplyParameters(message_id=101, allow_sending_without_reply=True),
         )
         record_message.assert_awaited_once_with(
             database, ticket_id, 999, "admin_reply", source_message_id=303
@@ -1653,9 +1769,7 @@ def test_admin_close_comment_is_sent_as_reply_to_original_request(
                 ticket_id="۹۰۰", category=texts.SUPPORT_CATEGORIES["bug"]
             ),
             reply_markup=keyboards.support_user_reply_kb(ticket_id, status="closed"),
-            reply_parameters=ReplyParameters(
-                message_id=101, allow_sending_without_reply=True
-            ),
+            reply_parameters=ReplyParameters(message_id=101, allow_sending_without_reply=True),
         )
         assert await close_state.get_state() is None
 
@@ -1682,9 +1796,7 @@ def test_support_reopen_ticket_resolved(dispatcher, telegram, monkeypatch):
     async def run():
         user = User(id=777, is_bot=False, first_name="Reader")
         user_session = session()
-        user_callback = callback("support:reopen:900").model_copy(
-            update={"from_user": user}
-        )
+        user_callback = callback("support:reopen:900").model_copy(update={"from_user": user})
         await dispatcher.feed_update(
             bot,
             Update(update_id=1, callback_query=user_callback),
@@ -1708,14 +1820,10 @@ def test_admin_reopen_notifies_ticket_owner(dispatcher, telegram, monkeypatch):
         profile.support_repo,
         "get_ticket",
         AsyncMock(
-            return_value=SimpleNamespace(
-                id=ticket_id, user_id=777, status="closed", category="bug"
-            )
+            return_value=SimpleNamespace(id=ticket_id, user_id=777, status="closed", category="bug")
         ),
     )
-    monkeypatch.setattr(
-        profile.support_repo, "reopen_ticket", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(profile.support_repo, "reopen_ticket", AsyncMock(return_value=None))
     monkeypatch.setattr(profile.support_repo, "is_blocked", AsyncMock(return_value=False))
     settings = Settings(
         bot_token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi",
@@ -1724,9 +1832,7 @@ def test_admin_reopen_notifies_ticket_owner(dispatcher, telegram, monkeypatch):
     admin = User(id=999, is_bot=False, first_name="Admin")
 
     async def run():
-        admin_callback = callback("support:reopen:900").model_copy(
-            update={"from_user": admin}
-        )
+        admin_callback = callback("support:reopen:900").model_copy(update={"from_user": admin})
         await dispatcher.feed_update(
             bot,
             Update(update_id=1, callback_query=admin_callback),
