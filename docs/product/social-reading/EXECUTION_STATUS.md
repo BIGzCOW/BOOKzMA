@@ -2,8 +2,8 @@
 
 - Branch: `feat/social-reading-platform`
 - Starting commit: `68bc2a3faa361f0c129de65bd60a0db58642769a`
-- Latest commit: updated locally, not committed
-- Current phase: Repository truth and social-reading MVP completion
+- Latest commit: `d8ebee7` (`feat: complete social reading moderation and privacy`), pushed to `origin/feat/social-reading-platform`
+- Current phase: Reader Profile / Book Hub follow-up
 - Migration head: `0031`
 - Latest full suite: `537 passed`
 - Unrelated dirty file preserved: untracked `docs/PROJECT_PROGRESS.md`
@@ -38,7 +38,7 @@
 
 ## In progress
 
-- Commit and push the verified social-reading slice, then continue with the smallest coherent Reader Profile/Book Hub feature.
+- Add a privacy-safe reader profile reachable from same-book discovery.
 
 ## Known blockers
 
@@ -47,5 +47,5 @@
 
 ## Next concrete actions
 
-1. Review the complete diff, commit only mission files, and push the feature branch.
-2. Continue with a consent-safe Reader Profile/Book Hub journey; clubs and silent sessions remain later work.
+1. Implement and test a bounded Reader Profile using only explicitly visible books/activity/progress.
+2. Keep Book Clubs and silent sessions deferred until the profile/Book Hub journey is coherent.
