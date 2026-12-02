@@ -98,7 +98,6 @@ def test_home_shows_started_books_only_in_private_chat(monkeypatch, group):
         await common.render_home(event, database, event.from_user)
 
     asyncio.run(run())
-
     rendered_text, markup = render.await_args.args[1:]
     if group:
         started_books.assert_not_awaited()
@@ -114,6 +113,87 @@ def test_home_shows_started_books_only_in_private_chat(monkeypatch, group):
         }
         assert "book:log:1" in callbacks
 
+
+def test_social_book_notes_open_note_creation_choice(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    progress = SimpleNamespace(book=SimpleNamespace(title="کتاب آزمایشی"), pages_read=20)
+    privacy = SimpleNamespace(discoverable=True, show_progress="none")
+    monkeypatch.setattr(
+        social_reading.books_repo, "get_progress", AsyncMock(return_value=progress)
+    )
+    monkeypatch.setattr(
+        social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)
+    )
+    rendered = AsyncMock()
+    monkeypatch.setattr(social_reading, "show", rendered)
+    database = session()
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=1, callback_query=callback("social:note:choose:12")),
+            session=database,
+        )
+        database.commit.assert_awaited_once()
+        markup = rendered.await_args.args[2]
+        payloads = [button.callback_data for row in markup.inline_keyboard for button in row]
+        assert "social:note:private:12" in payloads
+        assert "social:note:readers:12" in payloads
+
+    asyncio.run(run())
+
+
+def test_social_report_cancel_returns_to_book_notes(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    render_notes = AsyncMock(return_value=True)
+    monkeypatch.setattr(social_reading, "_render_notes", render_notes)
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await dispatcher.feed_update(
+            bot,
+            Update(
+                update_id=2,
+                callback_query=callback("social:report:cancel:note:45:12"),
+            ),
+            session=session(),
+        )
+        render_notes.assert_awaited_once()
+        assert render_notes.await_args.args[1] is not None
+        assert render_notes.await_args.args[2:] == (12, 0)
+
+    asyncio.run(run())
+
+
+def test_social_note_submission_saves_persian_page_and_clears_form(
+    dispatcher, telegram, monkeypatch
+):
+    bot, replies = telegram
+    saved = AsyncMock(return_value=SimpleNamespace(id=44))
+    monkeypatch.setattr(social_reading.social_repo, "create_reading_note", saved)
+    database = session()
+
+    async def run():
+        state = dispatcher.fsm.get_context(bot=bot, chat_id=777, user_id=777)
+        await state.clear()
+        await state.set_state(social_reading.SocialReadingNote.waiting_for_text)
+        await state.update_data(book_id=12, visibility="readers")
+        await dispatcher.feed_update(
+            bot,
+            Update(update_id=3, message=message("۱۴۲ | برداشت من از این بخش")),
+            session=database,
+        )
+        saved.assert_awaited_once_with(
+            database, 777, 12, "برداشت من از این بخش", 142, "readers"
+        )
+        database.commit.assert_awaited_once()
+        assert await state.get_state() is None
+        assert replies.await_args.args[0] == texts.SOCIAL_NOTE_SAVED
+
+    asyncio.run(run())
 
 def book(book_id=1):
     return SimpleNamespace(
@@ -207,7 +287,11 @@ def test_group_catalog_search_menu_explains_private_chat(dispatcher, telegram, m
 
 def test_social_progress_toggle_updates_the_visible_state(dispatcher, telegram, monkeypatch):
     bot, _replies = telegram
-    privacy = SimpleNamespace(discoverable=False, show_progress="none")
+    privacy = SimpleNamespace(
+        discoverable=False,
+        show_progress="none",
+        show_activity="none",
+    )
     monkeypatch.setattr(
         social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)
     )

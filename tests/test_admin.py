@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import EditMessageText
@@ -8,6 +9,7 @@ from aiogram.types import Chat, InlineKeyboardMarkup, Message
 from aiogram.types import CallbackQuery, User
 from pydantic import SecretStr
 
+from BOOKzMA import texts
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers.admin import (
     _campaign_id,
@@ -16,6 +18,9 @@ from BOOKzMA.handlers.admin import (
     on_admin_stats,
     on_freeze_gift_amount,
     on_freeze_gift_confirm,
+    on_social_report_detail,
+    on_social_report_action,
+    on_social_reports,
 )
 from BOOKzMA.handlers.common import show
 from BOOKzMA.middlewares.membership import MembershipMiddleware
@@ -102,6 +107,119 @@ def test_non_admin_cannot_call_admin_stats_callback():
         await on_admin_stats(callback, None, settings)
 
         assert answers == [("دسترسی نداری.", True)]
+
+    asyncio.run(run_test())
+
+
+def test_social_report_queue_requires_admin_and_renders_open_reports(monkeypatch):
+    async def run_test():
+        answers = []
+        rendered = []
+        repo_calls = []
+        settings = Settings(bot_token=SecretStr("test"), admin_telegram_ids="123")
+
+        async def list_reports(session, *, limit, offset):
+            repo_calls.append((limit, offset))
+            return []
+
+        async def answer(text=None, show_alert=False):
+            answers.append((text, show_alert))
+
+        async def show(_event, text, markup):
+            rendered.append((text, markup))
+
+        monkeypatch.setattr("BOOKzMA.handlers.admin.social_reading.list_open_reports", list_reports)
+        monkeypatch.setattr("BOOKzMA.handlers.admin.show", show)
+        callback = SimpleNamespace(
+            from_user=SimpleNamespace(id=123),
+            data="admin:social:reports",
+            answer=answer,
+        )
+        await on_social_reports(callback, object(), settings)
+        assert repo_calls == [(8, 0)]
+        assert rendered[0][0] == "⚑ صف گزارش‌های باز خالی است."
+
+        denied = SimpleNamespace(
+            from_user=SimpleNamespace(id=456),
+            data="admin:social:reports",
+            answer=answer,
+        )
+        await on_social_reports(denied, object(), settings)
+        assert repo_calls == [(8, 0)]
+        assert answers[-1] == ("دسترسی نداری.", True)
+
+    asyncio.run(run_test())
+
+
+def test_social_report_action_is_admin_authorized_and_records_moderator(monkeypatch):
+    async def run_test():
+        answers = []
+        moderated = []
+        commits = []
+        rendered = []
+        settings = Settings(bot_token=SecretStr("test"), admin_telegram_ids="123")
+
+        async def moderate(session, report_id, reviewer_id, action):
+            moderated.append((report_id, reviewer_id, action))
+            return True
+
+        async def list_reports(session, *, limit, offset):
+            return []
+
+        async def commit():
+            commits.append(True)
+
+        async def answer(text=None, show_alert=False):
+            answers.append((text, show_alert))
+
+        async def show(_event, text, markup):
+            rendered.append((text, markup))
+
+        monkeypatch.setattr("BOOKzMA.handlers.admin.social_reading.moderate_report", moderate)
+        monkeypatch.setattr("BOOKzMA.handlers.admin.social_reading.list_open_reports", list_reports)
+        monkeypatch.setattr("BOOKzMA.handlers.admin.show", show)
+        callback = SimpleNamespace(
+            from_user=SimpleNamespace(id=123),
+            data="admin:social:report:action:hide_note:9:0",
+            answer=answer,
+        )
+        await on_social_report_action(callback, SimpleNamespace(commit=commit), settings)
+        assert moderated == [(9, 123, "hide_note")]
+        assert commits == [True]
+        assert answers == [("وضعیت گزارش به‌روزرسانی شد.", False)]
+        assert rendered[0][0] == "⚑ صف گزارش‌های باز خالی است."
+
+    asyncio.run(run_test())
+
+
+def test_social_moderation_rejects_out_of_range_report_id(monkeypatch):
+    async def run_test():
+        answers = []
+        settings = Settings(bot_token=SecretStr("test"), admin_telegram_ids="123")
+        get_detail = AsyncMock()
+        moderate = AsyncMock()
+        monkeypatch.setattr("BOOKzMA.handlers.admin.social_reading.get_report_detail", get_detail)
+        monkeypatch.setattr("BOOKzMA.handlers.admin.social_reading.moderate_report", moderate)
+
+        async def answer(text=None, show_alert=False):
+            answers.append((text, show_alert))
+
+        detail_callback = SimpleNamespace(
+            from_user=SimpleNamespace(id=123),
+            data="admin:social:report:9999999999:0",
+            answer=answer,
+        )
+        action_callback = SimpleNamespace(
+            from_user=SimpleNamespace(id=123),
+            data="admin:social:report:action:review:9999999999:0",
+            answer=answer,
+        )
+        await on_social_report_action(action_callback, object(), settings)
+        await on_social_report_detail(detail_callback, object(), settings)
+
+        get_detail.assert_not_awaited()
+        moderate.assert_not_awaited()
+        assert answers == [(texts.INVALID_ACTION, True), (texts.INVALID_ACTION, True)]
 
     asyncio.run(run_test())
 

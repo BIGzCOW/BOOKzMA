@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from dataclasses import dataclass
 
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +21,23 @@ class ReaderMatch:
     user: User
     pages_read: int
     today: bool
+    week_active: bool
     show_progress: str
+    show_activity: str
+
+
+@dataclass(frozen=True)
+class VisibleReadingNote:
+    note: ReadingNote
+    author: User
+
+
+@dataclass(frozen=True)
+class SocialReportDetail:
+    report: SocialReport
+    reporter: User
+    target_user: User | None
+    note: ReadingNote | None
 
 
 async def get_or_create_privacy(session: AsyncSession, user_id: int) -> ReadingPrivacySettings:
@@ -54,6 +70,17 @@ async def set_progress_visibility(
     return privacy
 
 
+async def set_activity_visibility(
+    session: AsyncSession, user_id: int, value: str
+) -> ReadingPrivacySettings:
+    if value not in {"none", "today", "week"}:
+        raise ValueError("invalid activity visibility")
+    privacy = await get_or_create_privacy(session, user_id)
+    privacy.show_activity = value
+    await session.flush()
+    return privacy
+
+
 async def same_book_readers(
     session: AsyncSession,
     viewer_id: int,
@@ -81,7 +108,14 @@ async def same_book_readers(
     today_pages = func.coalesce(func.sum(PageLog.pages_read).filter(PageLog.day == today), 0)
 
     result = await session.execute(
-        select(User, pages, today_pages, ReadingPrivacySettings.show_progress)
+        select(
+            User,
+            pages,
+            today_pages,
+            recent,
+            ReadingPrivacySettings.show_progress,
+            ReadingPrivacySettings.show_activity,
+        )
         .join(UserBook, UserBook.user_id == User.id)
         .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == User.id)
         .outerjoin(PageLog, PageLog.user_book_id == UserBook.id)
@@ -94,7 +128,12 @@ async def same_book_readers(
             ~User.id.in_(blockers),
             book_filter,
         )
-        .group_by(User.id, UserBook.id, ReadingPrivacySettings.show_progress)
+        .group_by(
+            User.id,
+            UserBook.id,
+            ReadingPrivacySettings.show_progress,
+            ReadingPrivacySettings.show_activity,
+        )
         .order_by(today_pages.desc(), recent.desc(), User.id)
         .offset(offset)
         .limit(limit)
@@ -104,9 +143,18 @@ async def same_book_readers(
             user=user,
             pages_read=int(pages_read),
             today=int(today_pages) > 0,
+            week_active=int(recent_pages) > 0,
             show_progress=show_progress,
+            show_activity=show_activity,
         )
-        for user, pages_read, today_pages, show_progress in result.all()
+        for (
+            user,
+            pages_read,
+            today_pages,
+            recent_pages,
+            show_progress,
+            show_activity,
+        ) in result.all()
     ]
 
 
@@ -130,6 +178,7 @@ async def count_same_book_readers(session: AsyncSession, viewer_id: int, book: U
                 UserBook.user_id != viewer_id,
                 UserBook.status != "archived",
                 ReadingPrivacySettings.discoverable.is_(True),
+                ReadingPrivacySettings.profile_visibility == "readers",
                 ~UserBook.user_id.in_(blocked_ids),
                 ~UserBook.user_id.in_(blockers),
                 book_filter,
@@ -178,6 +227,7 @@ async def book_notes(
     limit: int = 8,
     offset: int = 0,
 ) -> list[ReadingNote]:
+    blocked_ids, blockers = _blocked_in_either_direction(viewer_id)
     return list(
         (
             await session.scalars(
@@ -188,9 +238,8 @@ async def book_notes(
                     ReadingNote.status == "active",
                     ((ReadingNote.visibility == "private") & (ReadingNote.user_id == viewer_id))
                     | ((ReadingNote.visibility == "readers") & (ReadingNote.user_id != viewer_id)),
-                    ~ReadingNote.user_id.in_(
-                        select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
-                    ),
+                    ~ReadingNote.user_id.in_(blocked_ids),
+                    ~ReadingNote.user_id.in_(blockers),
                 )
                 .order_by(ReadingNote.created_at.desc(), ReadingNote.id.desc())
                 .offset(offset)
@@ -217,10 +266,52 @@ async def report_target(
     target_type: str,
     target_id: int,
     reason: str,
-) -> bool:
-    if target_type not in {"profile", "note"} or len(reason) > 32:
-        return False
-    await session.execute(
+) -> str:
+    if target_type not in {"profile", "note"}:
+        return "invalid"
+    if reason not in {"abuse", "spam", "privacy"}:
+        return "invalid"
+
+    if target_type == "profile":
+        if target_id == reporter_id:
+            return "invalid"
+        blocked_ids, blockers = _blocked_in_either_direction(reporter_id)
+        target = await session.scalar(
+            select(User)
+            .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == User.id)
+            .where(
+                User.id == target_id,
+                ReadingPrivacySettings.discoverable.is_(True),
+                ReadingPrivacySettings.profile_visibility == "readers",
+                ~User.id.in_(blocked_ids),
+                ~User.id.in_(blockers),
+            )
+        )
+    else:
+        target_book = await session.scalar(
+            select(UserBook)
+            .join(ReadingNote, ReadingNote.user_book_id == UserBook.id)
+            .where(ReadingNote.id == target_id)
+        )
+        target = (
+            await get_visible_reading_note(session, reporter_id, target_book, target_id)
+            if target_book is not None
+            else None
+        )
+    if target is None:
+        return "invalid"
+
+    existing = await session.scalar(
+        select(SocialReport.id).where(
+            SocialReport.reporter_id == reporter_id,
+            SocialReport.target_type == target_type,
+            SocialReport.target_id == target_id,
+        )
+    )
+    if existing is not None:
+        return "duplicate"
+
+    result = await session.execute(
         insert(SocialReport)
         .values(
             reporter_id=reporter_id,
@@ -229,7 +320,73 @@ async def report_target(
             reason=reason,
         )
         .on_conflict_do_nothing(index_elements=["reporter_id", "target_type", "target_id"])
+        .returning(SocialReport.id)
     )
+    return "saved" if result.scalar_one_or_none() is not None else "duplicate"
+
+
+async def list_open_reports(
+    session: AsyncSession, *, limit: int = 8, offset: int = 0
+) -> list[tuple[SocialReport, User]]:
+    result = await session.execute(
+        select(SocialReport, User)
+        .join(User, User.id == SocialReport.reporter_id)
+        .where(SocialReport.status == "open")
+        .order_by(SocialReport.created_at.asc(), SocialReport.id.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(result.all())
+
+
+async def get_report_detail(
+    session: AsyncSession, report_id: int
+) -> SocialReportDetail | None:
+    row = (
+        await session.execute(
+            select(SocialReport, User)
+            .join(User, User.id == SocialReport.reporter_id)
+            .where(SocialReport.id == report_id)
+        )
+    ).first()
+    if row is None:
+        return None
+
+    report, reporter = row
+    if report.target_type == "note":
+        note = await session.get(ReadingNote, report.target_id)
+        target_user = await session.get(User, note.user_id) if note is not None else None
+        return SocialReportDetail(report, reporter, target_user, note)
+
+    target_user = await session.get(User, report.target_id)
+    return SocialReportDetail(report, reporter, target_user, None)
+
+
+async def moderate_report(
+    session: AsyncSession,
+    report_id: int,
+    reviewer_id: int,
+    action: str,
+) -> bool:
+    if action not in {"review", "dismiss", "hide_note"}:
+        return False
+    report = await session.scalar(
+        select(SocialReport)
+        .where(SocialReport.id == report_id, SocialReport.status == "open")
+        .with_for_update()
+    )
+    if report is None:
+        return False
+    if action == "hide_note":
+        if report.target_type != "note":
+            return False
+        note = await session.get(ReadingNote, report.target_id)
+        if note is not None:
+            note.status = "hidden"
+    report.status = "dismissed" if action == "dismiss" else "reviewed"
+    report.reviewed_by = reviewer_id
+    report.reviewed_at = func.now()
+    await session.flush()
     return True
 
 
@@ -239,5 +396,106 @@ async def hide_reading_note(session: AsyncSession, note_id: int, user_id: int) -
         .where(ReadingNote.id == note_id, ReadingNote.user_id == user_id)
         .values(status="removed")
         .returning(ReadingNote.id)
+    )
+    return result.first() is not None
+
+
+def _book_filter(book: UserBook):
+    if book.catalog_message_id is not None:
+        return UserBook.catalog_message_id == book.catalog_message_id
+    return and_(
+        func.lower(UserBook.title) == func.lower(book.title),
+        func.lower(func.coalesce(UserBook.author, ""))
+        == func.lower(func.coalesce(book.author, "")),
+    )
+
+
+def _blocked_in_either_direction(viewer_id: int):
+    blocked_ids = select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
+    blockers = select(SocialBlock.blocker_id).where(SocialBlock.blocked_id == viewer_id)
+    return blocked_ids, blockers
+
+
+def _visible_notes_clause(viewer_id: int):
+    return (
+        ((ReadingNote.visibility == "private") & (ReadingNote.user_id == viewer_id))
+        | (
+            (ReadingNote.visibility == "readers")
+            & (ReadingNote.user_id != viewer_id)
+            & (ReadingPrivacySettings.discoverable.is_(True))
+            & (ReadingPrivacySettings.profile_visibility == "readers")
+        )
+    )
+
+
+async def visible_notes_for_book(
+    session: AsyncSession,
+    viewer_id: int,
+    book: UserBook,
+    *,
+    limit: int = 8,
+    offset: int = 0,
+) -> list[VisibleReadingNote]:
+    blocked_ids, blockers = _blocked_in_either_direction(viewer_id)
+    result = await session.execute(
+        select(ReadingNote, User)
+        .join(UserBook, UserBook.id == ReadingNote.user_book_id)
+        .join(User, User.id == ReadingNote.user_id)
+        .join(
+            ReadingPrivacySettings,
+            ReadingPrivacySettings.user_id == ReadingNote.user_id,
+            isouter=True,
+        )
+        .where(
+            ReadingNote.status == "active",
+            _book_filter(book),
+            _visible_notes_clause(viewer_id),
+            ~ReadingNote.user_id.in_(blocked_ids),
+            ~ReadingNote.user_id.in_(blockers),
+        )
+        .order_by(ReadingNote.created_at.desc(), ReadingNote.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [VisibleReadingNote(note=note, author=author) for note, author in result.all()]
+
+
+async def get_visible_reading_note(
+    session: AsyncSession,
+    viewer_id: int,
+    book: UserBook,
+    note_id: int,
+) -> VisibleReadingNote | None:
+    blocked_ids, blockers = _blocked_in_either_direction(viewer_id)
+    row = (
+        await session.execute(
+            select(ReadingNote, User)
+            .join(UserBook, UserBook.id == ReadingNote.user_book_id)
+            .join(User, User.id == ReadingNote.user_id)
+            .join(
+                ReadingPrivacySettings,
+                ReadingPrivacySettings.user_id == ReadingNote.user_id,
+                isouter=True,
+            )
+            .where(
+                ReadingNote.id == note_id,
+                ReadingNote.status == "active",
+                _book_filter(book),
+                _visible_notes_clause(viewer_id),
+                ~ReadingNote.user_id.in_(blocked_ids),
+                ~ReadingNote.user_id.in_(blockers),
+            )
+        )
+    ).first()
+    return VisibleReadingNote(note=row[0], author=row[1]) if row else None
+
+
+async def unblock_user(session: AsyncSession, blocker_id: int, blocked_id: int) -> bool:
+    if blocker_id == blocked_id:
+        return False
+    result = await session.execute(
+        delete(SocialBlock)
+        .where(SocialBlock.blocker_id == blocker_id, SocialBlock.blocked_id == blocked_id)
+        .returning(SocialBlock.blocker_id)
     )
     return result.first() is not None

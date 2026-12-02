@@ -632,9 +632,55 @@ def admin_kb() -> InlineKeyboardMarkup:
             [_btn("📊 آمار بات", "admin:stats"), _btn("💾 بکاپ", "admin:backup")],
             [_btn("📣 پیام همگانی", "admin:broadcast")],
             [_btn("🎁 هدیهٔ فریز", "admin:freeze:gift")],
+            [_btn("⚑ گزارش‌های اجتماعی", "admin:social:reports")],
             [_btn("🎫 مدیریت تیکت‌ها", "support:admin:tickets")],
         ]
     )
+
+
+def social_report_queue_kb(reports, offset: int, *, has_next: bool) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            _btn(
+                f"#{fa(report.id)} · {'پروفایل' if report.target_type == 'profile' else 'یادداشت'}",
+                f"admin:social:report:{report.id}:{offset}",
+            )
+        ]
+        for report, _reporter in reports
+    ]
+    navigation: list[InlineKeyboardButton] = []
+    if offset > 0:
+        navigation.append(_btn("قبلی", f"admin:social:reports:{max(0, offset - 8)}"))
+    if has_next:
+        navigation.append(_btn("بعدی", f"admin:social:reports:{offset + 8}"))
+    if navigation:
+        rows.append(navigation)
+    rows.append([_btn("🔙 پنل مدیریت", "admin:stats")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_report_detail_kb(
+    report_id: int, offset: int, status: str, target_type: str
+) -> InlineKeyboardMarkup:
+    rows = []
+    if status == "open":
+        rows.append(
+            [
+                _btn("✅ بررسی شد", f"admin:social:report:action:review:{report_id}:{offset}"),
+                _btn("رد گزارش", f"admin:social:report:action:dismiss:{report_id}:{offset}"),
+            ]
+        )
+        if target_type == "note":
+            rows.append(
+                [
+                    _btn(
+                        "پنهان‌کردن یادداشت",
+                        f"admin:social:report:action:hide_note:{report_id}:{offset}",
+                    )
+                ]
+            )
+    rows.append([_btn("🔙 صف گزارش‌ها", f"admin:social:reports:{offset}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def freeze_gift_habit_kb() -> InlineKeyboardMarkup:
@@ -1044,12 +1090,21 @@ def insights_kb(opt_out: bool = False) -> InlineKeyboardMarkup:
     )
 
 
-def social_profile_kb(discoverable: bool, show_progress: str = "none") -> InlineKeyboardMarkup:
+def social_profile_kb(
+    discoverable: bool,
+    show_progress: str = "none",
+    show_activity: str = "none",
+) -> InlineKeyboardMarkup:
     progress_label = {
         "none": "پیشرفت: پنهان",
         "approximate": "پیشرفت: تقریبی",
         "exact": "پیشرفت: دقیق",
     }.get(show_progress, "پیشرفت: پنهان")
+    activity_label = {
+        "none": "فعالیت: پنهان",
+        "today": "فعالیت: امروز",
+        "week": "فعالیت: این هفته",
+    }.get(show_activity, "فعالیت: پنهان")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -1059,24 +1114,94 @@ def social_profile_kb(discoverable: bool, show_progress: str = "none") -> Inline
                 )
             ],
             [_btn(progress_label, "social:progress:toggle")],
+            [_btn(activity_label, "social:activity:toggle")],
             [_btn("🔙 پروفایل", "profile")],
         ]
     )
 
 
-def social_note_kb(book_id: int) -> InlineKeyboardMarkup:
+def social_note_kb(book_id: int, discoverable: bool = False) -> InlineKeyboardMarkup:
+    rows = [[_btn("✍️ یادداشت خصوصی", f"social:note:private:{book_id}")]]
+    if discoverable:
+        rows.append([_btn("👥 یادداشت برای هم‌خوان‌ها", f"social:note:readers:{book_id}")])
+    else:
+        rows.append([_btn("تنظیمات هم‌خوانی", "social:profile")])
+    rows.append([_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_readers_kb(book_id: int, reader_ids: list[int] | None = None) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for reader_id in reader_ids or []:
+        rows.append(
+            [
+                _btn("⛔ مسدود کردن", f"social:block:{reader_id}"),
+                _btn("⚑ گزارش", f"social:report:profile:{reader_id}:{book_id}"),
+            ]
+        )
+    rows.append([_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_notes_kb(
+    book_id: int,
+    offset: int,
+    note_ids: list[int],
+    has_prev: bool,
+    has_next: bool,
+) -> InlineKeyboardMarkup:
+    rows = [[_btn("✍️ نوشتن یادداشت", f"social:note:choose:{book_id}")]]
+    rows.extend(
+        [
+            [_btn("یادداشت «صفحه یا بازتاب»", f"social:note:view:{note_id}:{book_id}")]
+            for note_id in note_ids
+        ]
+    )
+    navigation: list[InlineKeyboardButton] = []
+    if has_prev:
+        navigation.append(_btn("قبلی", f"social:notes:{book_id}:{max(0, offset - 8)}"))
+    if has_next:
+        navigation.append(_btn("بعدی", f"social:notes:{book_id}:{offset + 8}"))
+    if navigation:
+        rows.append(navigation)
+    rows.append([_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_note_detail_kb(
+    book_id: int,
+    note_id: int,
+    is_owner: bool,
+    author_id: int,
+    is_spoiler: bool = False,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if is_owner:
+        rows.append([_btn("🗑 حذف یادداشت", f"social:note:hide:{note_id}:{book_id}")])
+    else:
+        rows.append([_btn("⛔ مسدود کردن نویسنده", f"social:block:{author_id}")])
+        rows.append([_btn("⚑ گزارش یادداشت", f"social:report:note:{note_id}:{book_id}")])
+    if is_spoiler:
+        rows.append([_btn("نمایش با مسئولیت خودم", f"social:note:reveal:{note_id}:{book_id}")])
+    rows.append([_btn("🔙 یادداشت‌ها", f"social:notes:{book_id}:0")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_report_kb(target_type: str, target_id: int, book_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_btn("✍️ یادداشت خصوصی", f"social:note:private:{book_id}")],
-            [_btn("👥 یادداشت برای هم‌خوان‌ها", f"social:note:readers:{book_id}")],
-            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
+            [_btn("محتوای نامناسب", f"social:report:{target_type}:{target_id}:{book_id}:abuse")],
+            [_btn("هرزنامه", f"social:report:{target_type}:{target_id}:{book_id}:spam")],
+            [_btn("اطلاعات شخصی", f"social:report:{target_type}:{target_id}:{book_id}:privacy")],
+            [_btn("انصراف", f"social:report:cancel:{target_type}:{target_id}:{book_id}")],
         ]
     )
 
 
-def social_readers_kb(book_id: int) -> InlineKeyboardMarkup:
+def social_unblock_kb(user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
+            [_btn("رفع مسدودی", f"social:unblock:{user_id}")],
+            [_btn("🔙 برگشت به کتاب", "books")],
         ]
     )

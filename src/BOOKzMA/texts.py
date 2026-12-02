@@ -739,7 +739,7 @@ SUPPORT_REPLY_UNAUTHORIZED = "این دکمه فقط برای مدیران پش�
 SUPPORT_TICKET_MISSING = "این تیکت پیدا نشد یا بسته شده."
 SUPPORT_USER_BLOCKED = "امکان ارسال پیام به پشتیبانی برای حسابت غیرفعال شده."
 SUPPORT_BLOCKED = "کاربر از پشتیبانی مسدود شد."
-SUPPORT_UNBLOCKED = "مسدودی کاربر برداشته شد."
+SUPPORT_UNBLOCKED = "مسدودیت این کاربر برداشته شد."
 
 
 SUPPORT_CATEGORIES = {
@@ -894,6 +894,12 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"💬 پیام/پاسخ ۷روزه: {fa(stats['support_messages_7d'])} / "
         f"{fa(stats['support_replies_7d'])}",
         f"🚫 مسدود: {fa(stats['support_blocked_users'])}",
+        "",
+        "━━━ <b>هم‌خوانی و moderation</b> ━━━",
+        f"👥 پروفایل‌های قابل‌کشف: {fa(stats['social_profiles_opted_in'])}",
+        f"📝 یادداشت فعال: {fa(stats['social_notes_active'])}",
+        f"⛔ بلاک اجتماعی: {fa(stats['social_blocks'])}",
+        f"⚑ گزارش باز: {fa(stats['social_reports_open'])}",
         "",
         "━━━ <b>استریک و دوباره‌بازگشت</b> ━━━",
         f"🔁 بازگشت D1/D7/D30: {fa(stats['retention_d1'])}% / "
@@ -1154,6 +1160,9 @@ mesbak_BUDDY_UNAVAILABLE = "این دعوت معتبر نیست، منقضی ش�
 mesbak_BUDDY_SELF = "نمی‌تونی دعوت خودت رو بپذیری."
 
 SOCIAL_PROFILE_MENU = "تنظیمات هم‌خوانی: پیش‌فرض همه‌چیز خصوصی است."
+SOCIAL_ACTIVITY_HIDDEN = "وضعیت فعالیتت پنهان شد."
+SOCIAL_ACTIVITY_TODAY = "فقط فعالیت امروزت برای هم‌خوان‌ها نمایش داده می‌شود."
+SOCIAL_ACTIVITY_WEEK = "فعالیت این هفته‌ات برای هم‌خوان‌ها نمایش داده می‌شود."
 SOCIAL_DISCOVERY_OFF = "هم‌خوانی خاموش است؛ هیچ‌کس نمی‌تواند این حساب را در کشف کتاب مشترک ببیند."
 SOCIAL_DISCOVERY_ON = "هم‌خوانی روشن است؛ فقط اطلاعاتی که در تنظیمات اجازه داده‌ای نمایش می‌یابد."
 SOCIAL_NO_READERS = "فعلاً هم‌خوانی برای این کتاب پیدا نشد."
@@ -1161,9 +1170,12 @@ SOCIAL_ASK_NOTE = (
     "یادداشت اجتماعی را بنویس (حداکثر ۱۵۰۰ نویسه). "
     "برای spoiler می‌توانی ابتدای پیام بنویسی: ۱۴۲|متن یادداشت"
 )
+SOCIAL_NOTE_CHOOSE = "یادداشتت خصوصی بماند یا برای هم‌خوان‌ها نمایش داده شود؟"
+SOCIAL_NOTE_NEEDS_OPTIN = "برای اشتراک یادداشت، اول نمایش هم‌خوانی را از تنظیمات فعال کن."
 SOCIAL_NOTE_SAVED = "یادداشت اجتماعی ذخیره شد."
 SOCIAL_REPORT_SAVED = "گزارش ثبت شد؛ به بررسی محتوا رسیدگی می‌شود."
 SOCIAL_BLOCKED = "کاربر مسدود شد و در کشف هم‌خوان دیده نمی‌شود."
+SOCIAL_UNBLOCKED = "مسدودیت این کاربر برداشته شد."
 
 
 def social_readers(title: str, readers: list[str]) -> str:
@@ -1172,8 +1184,75 @@ def social_readers(title: str, readers: list[str]) -> str:
     return "\n".join(body)
 
 
-def social_reader_name(name: str | None, pages_read: int, today: bool) -> str:
+def social_reader_name(name: str | None, pages_read: int, today: bool | None) -> str:
     display = escape((name or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
-    activity = "امروز خوانده" if today else "این هفته فعال بوده"
+    lines = [f"📖 {display}"]
+    if today is not None:
+        lines.append("امروز خوانده" if today else "این هفته فعال بوده")
     progress = f" — {pages_read} صفحه" if pages_read else ""
-    return f"📖 {display}\n{activity}{progress}"
+    lines[-1] += progress
+    return "\n".join(lines)
+
+
+SOCIAL_NO_NOTES = "برای این کتاب هنوز یادداشت قابل‌مشاهده‌ای نیست."
+SOCIAL_SPOILER_PREVIEW = (
+    "⚠️ این یادداشت ممکن است فصل‌های بعدتر را آشکار کند. "
+    "تا زمان انتخاب «نمایش»، متن مخفی می‌ماند."
+)
+SOCIAL_NOTE_REMOVED = "یادداشت حذف شد."
+SOCIAL_REPORT_CANCELLED = "گزارش لغو شد."
+SOCIAL_ALREADY_REPORTED = "قبلاً برای این محتوا گزارش ثبت شده؛ گزارش تکراری اضافه نمی‌شود."
+
+
+def social_note_preview(author: str, page_number: int | None, spoiler: bool, text: str) -> str:
+    name = escape((author or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
+    page = f" — صفحهٔ {fa(str(page_number))}" if page_number else ""
+    if spoiler:
+        body = SOCIAL_SPOILER_PREVIEW
+    else:
+        body = escape(text)
+    return f"📖 یادداشت {name}{page}\n\n{body}"
+
+
+SOCIAL_REPORT_MODERATED = "وضعیت گزارش به‌روزرسانی شد."
+
+
+def social_report_queue(reports, offset: int) -> str:
+    if not reports:
+        return "⚑ صف گزارش‌های باز خالی است."
+    lines = [f"⚑ <b>گزارش‌های باز</b> · از {fa(offset + 1)}"]
+    reason_labels = {"abuse": "محتوای نامناسب", "spam": "هرزنامه", "privacy": "اطلاعات شخصی"}
+    target_labels = {"profile": "پروفایل", "note": "یادداشت"}
+    for report, reporter in reports:
+        reporter_name = escape(reporter.display_name or reporter.username or "کاربر")
+        created = report.created_at.strftime("%Y-%m-%d") if report.created_at else ""
+        lines.append(
+            f"#{fa(report.id)} · {target_labels.get(report.target_type, 'محتوا')} · "
+            f"{reason_labels.get(report.reason, 'نامشخص')} · {reporter_name} · {created}"
+        )
+    return "\n".join(lines)
+
+
+def social_report_detail(detail) -> str:
+    report = detail.report
+    reason_labels = {"abuse": "محتوای نامناسب", "spam": "هرزنامه", "privacy": "اطلاعات شخصی"}
+    reporter = escape(detail.reporter.display_name or detail.reporter.username or "کاربر")
+    lines = [
+        f"⚑ <b>گزارش #{fa(report.id)}</b>",
+        f"نوع: {'پروفایل' if report.target_type == 'profile' else 'یادداشت'}",
+        f"دلیل: {reason_labels.get(report.reason, 'نامشخص')}",
+        f"گزارش‌دهنده: {reporter}",
+        f"وضعیت: {report.status}",
+    ]
+    target = detail.target_user
+    if target is None:
+        lines.extend(["", "هدف گزارش حذف شده یا در دسترس نیست."])
+    else:
+        target_name = escape(target.display_name or target.username or "کاربر")
+        lines.extend(["", f"هدف: {target_name}"])
+        if detail.note is not None:
+            lines.append(escape(detail.note.text[:2500]))
+            if len(detail.note.text) > 2500:
+                lines.append("…")
+            lines.append(f"وضعیت یادداشت: {detail.note.status}")
+    return "\n".join(lines)
