@@ -1,7 +1,7 @@
 # Stabilization Progress
 
-**Status date:** 2026-12-02  
-**Branch:** `feat/social-reading-platform`  
+**Status date:** 2026-12-02
+**Branch:** `feat/social-reading-platform`
 **Owner mandate:** stabilization remains required for unrelated work. On 2026-11-07 the owner explicitly reprioritized the existing B-02 catalog-search scope to implement the Meilisearch migration before closing the remaining stabilization backlog. No other unchecked item below is considered complete.
 
 ## Execution log

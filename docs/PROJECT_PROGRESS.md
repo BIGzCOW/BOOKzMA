@@ -1,8 +1,8 @@
 # PROJECT_PROGRESS.md — BOOKzMA Implementation Status
 
-**Last Updated:** 2026-12-01T22:53:13Z  
-**Current Branch:** `integration/all-active-work`  
-**Current Commit:** `141776a` (feat: enrich catalog search results)  
+**Last Updated:** 2026-12-01T22:53:13Z
+**Current Branch:** `integration/all-active-work`
+**Current Commit:** `141776a` (feat: enrich catalog search results)
 **Overall Project Status:** Active development — core features implemented, stabilization backlog in progress
 
 ---
@@ -21,8 +21,8 @@
 | **CI/CD (N-06)** | ✅ DONE — GitHub Actions: ruff, alembic, pytest, docker build |
 | **Text Tone Review (N-07)** | 📋 PLANNED — separate task, not started |
 
-**Migration Head:** `0031_support_event_message_refs` (31 migrations total)  
-**Test Suite:** 518 collected (468 passed, 50 skipped without DB)  
+**Migration Head:** `0031_support_event_message_refs` (31 migrations total)
+**Test Suite:** 518 collected (468 passed, 50 skipped without DB)
 **Lint:** ruff — all checks passed
 
 ---

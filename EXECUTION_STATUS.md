@@ -1,7 +1,7 @@
 # EXECUTION_STATUS.md — BOOKzMA Autonomous Execution Tracking
 
-**Execution Started:** 2026-12-02  
-**Branch:** `feat/social-reading-platform`  
+**Execution Started:** 2026-12-02
+**Branch:** `feat/social-reading-platform`
 **Base Commit:** `d01dbb0` (docs: update reader profile execution status)
 
 ---

@@ -1,7 +1,7 @@
 # BOOKzMA Social Reading — Product Vision & Roadmap
 
-**Last updated:** 2026-12-02  
-**Branch:** `feat/social-reading-platform`  
+**Last updated:** 2026-12-02
+**Branch:** `feat/social-reading-platform`
 **Latest commit:** `897512d` — feat: implement Book Hub (social page per book)
 
 ---
