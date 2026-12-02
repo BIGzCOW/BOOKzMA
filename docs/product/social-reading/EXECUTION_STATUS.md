@@ -2,17 +2,13 @@
 
 - Branch: `feat/social-reading-platform`
 - Starting commit: `68bc2a3faa361f0c129de65bd60a0db58642769a`
-- Latest pushed commit: `c23f459` (`docs: record social reading verification status`)
-- Current phase: Reader Profile / Book Hub implementation
+- Latest pushed commit: `e3c9ae1` (`feat: add consent-safe reader profiles`)
+- Current phase: Book Hub follow-up
 - Migration head: `0031`
- Latest full suite: `541 passed`
- Reader Profile dispatcher and PostgreSQL consent/block tests: 4 passed; full Ruff passed.
- Full repository pytest after Reader Profile: 541 passed, one pre-existing `.pytest_cache` permission warning, 143.96 seconds.
+- Latest full suite: `541 passed`
 
- Commit/push the verified Reader Profile slice, then continue with the fuller Book Hub.
- 1. Review and commit only Reader Profile follow-up files, then push the feature branch.
- 2. Continue with a fuller Book Hub; Book Clubs and silent sessions remain later work.
-- Verified migration head `0031` and test collection `520` in the configured virtual environment.
+## Completed
+
 - Audited existing social-reading migration 0029, models, handlers, repository, keyboard, text and tests.
 - Added paginated visible social-note listing across matching catalog/library books.
 - Added bidirectional block checks to note visibility.
@@ -34,13 +30,13 @@
 - Changed Telegram flows in `test_books_flow.py`: 4 passed; full `test_books_flow.py`: 83 passed.
 - Reader Profile dispatcher and PostgreSQL consent/block tests: 4 passed; focused Ruff passed.
 - `ruff check .`: passed; `git diff --check`: passed.
-- Full repository pytest before Reader Profile: 537 passed; latest full run including Reader Profile is pending.
+- Full repository pytest after Reader Profile: 541 passed; one pre-existing `.pytest_cache` permission warning, 143.96 seconds.
 - Pytest emits a permission warning for the pre-existing `.pytest_cache`; assertions pass and no project data was changed by the cache.
 - Docker Hub pull returned 403; the cached local `postgres:16-alpine` image was reused for a new container without persistent volumes. The original DB container was not used for tests.
 
 ## In progress
 
-- Run full-project pytest verification after Reader Profile.
+- Continue with a fuller Book Hub journey, building on same-book Reader Profile and notes.
 
 ## Known blockers
 
@@ -49,6 +45,6 @@
 
 ## Next concrete actions
 
-1. Finish the current full-suite run and record the result.
-2. Review and commit only Reader Profile follow-up files, then push the feature branch.
-3. Continue with a fuller Book Hub; Book Clubs and silent sessions remain later work.
+1. Define and implement book-specific discussions without introducing unrestricted chat.
+2. Keep Book Clubs and silent reading sessions deferred until the Book Hub journey is coherent.
+3. Preserve the remaining unstaged user changes while working on this branch.
