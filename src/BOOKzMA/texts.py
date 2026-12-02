@@ -1160,6 +1160,9 @@ mesbak_BUDDY_UNAVAILABLE = "این دعوت معتبر نیست، منقضی ش�
 mesbak_BUDDY_SELF = "نمی‌تونی دعوت خودت رو بپذیری."
 
 SOCIAL_PROFILE_MENU = "تنظیمات هم‌خوانی: پیش‌فرض همه‌چیز خصوصی است."
+SOCIAL_PROFILE_UNAVAILABLE = "این نمایه برایت در دسترس نیست یا اشتراک آن خاموش شده است."
+SOCIAL_BOOK_TITLES_ON = "عنوان کتاب‌ها برای هم‌خوان‌ها نمایش داده می‌شود."
+SOCIAL_BOOK_TITLES_OFF = "عنوان کتاب‌ها برای هم‌خوان‌ها پنهان شد."
 SOCIAL_ACTIVITY_HIDDEN = "وضعیت فعالیتت پنهان شد."
 SOCIAL_ACTIVITY_TODAY = "فقط فعالیت امروزت برای هم‌خوان‌ها نمایش داده می‌شود."
 SOCIAL_ACTIVITY_WEEK = "فعالیت این هفته‌ات برای هم‌خوان‌ها نمایش داده می‌شود."
@@ -1191,6 +1194,28 @@ def social_reader_name(name: str | None, pages_read: int, today: bool | None) ->
         lines.append("امروز خوانده" if today else "این هفته فعال بوده")
     progress = f" — {pages_read} صفحه" if pages_read else ""
     lines[-1] += progress
+    return "\n".join(lines)
+
+
+def social_reader_profile(
+    shared_book: str,
+    name: str | None,
+    pages_read: int,
+    activity_today: bool | None,
+    current_books: tuple[str, ...],
+    finished_books: tuple[str, ...],
+) -> str:
+    lines = [
+        "👤 <b>نمایهٔ هم‌خوان</b>",
+        social_reader_name(name, pages_read, activity_today),
+        f"📘 کتاب مشترک: «{escape(shared_book)}»",
+    ]
+    if current_books:
+        lines.extend(["", "📚 در حال خواندن:"])
+        lines.extend(f"• {escape(title)}" for title in current_books)
+    if finished_books:
+        lines.extend(["", "✅ کتاب‌های تمام‌شده:"])
+        lines.extend(f"• {escape(title)}" for title in finished_books)
     return "\n".join(lines)
 
 

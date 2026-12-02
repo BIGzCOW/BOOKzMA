@@ -20,7 +20,9 @@ private_router.callback_query.filter(F.message.chat.type == "private")
 router.include_router(private_router)
 
 SOCIAL_BOOK_RE = re.compile(r"social:(readers|notes):([0-9]{1,10})")
+SOCIAL_READER_RE = re.compile(r"social:reader:([0-9]{1,20}):([0-9]{1,10})")
 SOCIAL_NOTES_RE = re.compile(r"social:notes:([0-9]{1,10})(?:[:]([0-9]{1,9}))?")
+SOCIAL_BOOK_VISIBILITY_RE = re.compile(r"social:books:(current|finished):toggle")
 SOCIAL_NOTE_CHOOSE_RE = re.compile(r"social:note:choose:([0-9]{1,10})")
 SOCIAL_NOTE_RE = re.compile(r"social:note:(private|readers):([0-9]{1,10})")
 SOCIAL_NOTE_VIEW_RE = re.compile(r"social:note:view:([0-9]{1,10}):([0-9]{1,10})")
@@ -53,6 +55,16 @@ def _book_id(match: re.Match[str] | None) -> int | None:
 def _bounded_id(raw_value: str, maximum: int = 2_147_483_647) -> int | None:
     value = int(raw_value)
     return value if 0 < value <= maximum else None
+
+
+def _profile_keyboard(privacy):
+    return keyboards.social_profile_kb(
+        privacy.discoverable,
+        privacy.show_progress,
+        privacy.show_activity,
+        privacy.show_current_books,
+        privacy.show_finished_books,
+    )
 
 
 async def _render_readers(callback: CallbackQuery, session: AsyncSession, book_id: int) -> bool:
@@ -152,6 +164,64 @@ async def on_readers(callback: CallbackQuery, session: AsyncSession) -> None:
     await callback.answer()
 
 
+@private_router.callback_query(F.data.startswith("social:reader:"))
+async def on_reader_profile(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = SOCIAL_READER_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    reader_id = _bounded_id(match.group(1), 9_223_372_036_854_775_807)
+    book_id = _bounded_id(match.group(2))
+    if reader_id is None or book_id is None or reader_id == callback.from_user.id:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    viewer = await users.get_or_create(
+        session,
+        callback.from_user.id,
+        callback.from_user.username,
+        callback.from_user.full_name,
+    )
+    profile = await social_repo.reader_profile_for_book(
+        session,
+        callback.from_user.id,
+        reader_id,
+        progress.book,
+        local_today(viewer.timezone),
+    )
+    if profile is None:
+        await callback.answer(texts.SOCIAL_PROFILE_UNAVAILABLE, show_alert=True)
+        return
+    match = profile.match
+    pages_read = (
+        match.pages_read
+        if match.show_progress == "exact"
+        else match.pages_read // 10 * 10
+        if match.show_progress == "approximate"
+        else 0
+    )
+    activity_visible = (
+        match.show_activity == "today" and match.today
+    ) or (match.show_activity == "week" and match.week_active)
+    activity_today = match.today if activity_visible else None
+    await callback.answer()
+    await show(
+        callback,
+        texts.social_reader_profile(
+            progress.book.title,
+            match.user.display_name,
+            pages_read,
+            activity_today,
+            profile.current_books,
+            profile.finished_books,
+        ),
+        keyboards.social_reader_profile_kb(book_id, reader_id),
+    )
+
+
 @private_router.callback_query(F.data.startswith("social:notes:"))
 async def on_notes(callback: CallbackQuery, session: AsyncSession) -> None:
     match = SOCIAL_NOTES_RE.fullmatch(callback.data or "")
@@ -212,9 +282,7 @@ async def on_note_choice(callback: CallbackQuery, session: AsyncSession, state: 
             await show(
                 callback,
                 texts.SOCIAL_PROFILE_MENU,
-                keyboards.social_profile_kb(
-                    privacy.discoverable, privacy.show_progress, privacy.show_activity
-                ),
+                _profile_keyboard(privacy),
             )
             return
     await state.set_state(SocialReadingNote.waiting_for_text)
@@ -274,9 +342,7 @@ async def on_discoverable_toggle(callback: CallbackQuery, session: AsyncSession)
     await show(
         callback,
         texts.SOCIAL_PROFILE_MENU,
-        keyboards.social_profile_kb(
-            privacy.discoverable, privacy.show_progress, privacy.show_activity
-        ),
+        _profile_keyboard(privacy),
     )
 
 
@@ -302,9 +368,7 @@ async def on_progress_toggle(callback: CallbackQuery, session: AsyncSession) -> 
     await show(
         callback,
         texts.SOCIAL_PROFILE_MENU,
-        keyboards.social_profile_kb(
-            privacy.discoverable, privacy.show_progress, privacy.show_activity
-        ),
+        _profile_keyboard(privacy),
     )
 
 
@@ -325,9 +389,31 @@ async def on_activity_toggle(callback: CallbackQuery, session: AsyncSession) -> 
     await show(
         callback,
         texts.SOCIAL_PROFILE_MENU,
-        keyboards.social_profile_kb(
-            privacy.discoverable, privacy.show_progress, privacy.show_activity
-        ),
+        _profile_keyboard(privacy),
+    )
+
+
+@private_router.callback_query(F.data.startswith("social:books:"))
+async def on_book_visibility_toggle(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = SOCIAL_BOOK_VISIBILITY_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    kind = match.group(1)
+    privacy = await social_repo.get_or_create_privacy(session, callback.from_user.id)
+    current = privacy.show_current_books if kind == "current" else privacy.show_finished_books
+    next_value = "titles" if current == "none" else "none"
+    privacy = await social_repo.set_book_visibility(
+        session, callback.from_user.id, kind, next_value
+    )
+    await session.commit()
+    await callback.answer(
+        texts.SOCIAL_BOOK_TITLES_ON if next_value == "titles" else texts.SOCIAL_BOOK_TITLES_OFF
+    )
+    await show(
+        callback,
+        texts.SOCIAL_PROFILE_MENU,
+        _profile_keyboard(privacy),
     )
 
 
@@ -339,21 +425,17 @@ async def on_social_profile(callback: CallbackQuery, session: AsyncSession) -> N
     await show(
         callback,
         texts.SOCIAL_PROFILE_MENU,
-        keyboards.social_profile_kb(
-            privacy.discoverable, privacy.show_progress, privacy.show_activity
-        ),
+        _profile_keyboard(privacy),
     )
 
 
-@router.message(F.text == "👥 هم‌خوانی")
+@private_router.message(F.text == "👥 هم‌خوانی")
 async def on_social_profile_message(message: Message, session: AsyncSession) -> None:
     privacy = await social_repo.get_or_create_privacy(session, message.from_user.id)
     await session.commit()
     await message.answer(
         texts.SOCIAL_PROFILE_MENU,
-        reply_markup=keyboards.social_profile_kb(
-            privacy.discoverable, privacy.show_progress, privacy.show_activity
-        ),
+        reply_markup=_profile_keyboard(privacy),
     )
 
 

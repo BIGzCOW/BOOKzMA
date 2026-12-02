@@ -51,6 +51,8 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                         discoverable=True,
                         profile_visibility="readers",
                         show_activity="week",
+                        show_current_books="none",
+                        show_finished_books="none",
                     )
                 )
                 author_book = UserBook(
@@ -65,7 +67,13 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                     total_pages=100,
                     status="reading",
                 )
-                session.add_all([author_book, reader_book])
+                finished_book = UserBook(
+                    user_id=author_id,
+                    title="Finished test book",
+                    total_pages=80,
+                    status="finished",
+                )
+                session.add_all([author_book, reader_book, finished_book])
                 await session.flush()
                 note = ReadingNote(
                     user_id=author_id,
@@ -101,6 +109,12 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 assert matches[0].show_activity == "week"
                 assert matches[0].week_active is True
                 assert matches[0].today is True
+                private_profile = await social_reading.reader_profile_for_book(
+                    session, reader_id, author_id, reader_book, date.today()
+                )
+                assert private_profile is not None
+                assert private_profile.current_books == ()
+                assert private_profile.finished_books == ()
                 assert await social_reading.report_target(
                     session, reader_id, "note", note_id, "privacy"
                 ) == "saved"
@@ -117,6 +131,23 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 assert detail.note.text == "A shared reflection"
 
             async with pool.begin() as session:
+                await social_reading.set_book_visibility(
+                    session, author_id, "current", "titles"
+                )
+                await social_reading.set_book_visibility(
+                    session, author_id, "finished", "titles"
+                )
+                reader_book = await session.scalar(
+                    select(UserBook).where(UserBook.user_id == reader_id)
+                )
+                shared_profile = await social_reading.reader_profile_for_book(
+                    session, reader_id, author_id, reader_book, date.today()
+                )
+                assert shared_profile is not None
+                assert shared_profile.current_books == ("Shared test book",)
+                assert shared_profile.finished_books == ("Finished test book",)
+
+            async with pool.begin() as session:
                 assert await social_reading.block_user(session, reader_id, author_id)
                 reader_book = await session.scalar(
                     select(UserBook).where(UserBook.user_id == reader_id)
@@ -124,6 +155,9 @@ def test_social_privacy_reports_moderation_and_account_cascades():
                 assert await social_reading.visible_notes_for_book(
                     session, reader_id, reader_book
                 ) == []
+                assert await social_reading.reader_profile_for_book(
+                    session, reader_id, author_id, reader_book, date.today()
+                ) is None
                 assert await social_reading.report_target(
                     session, reader_id, "profile", author_id, "abuse"
                 ) == "invalid"

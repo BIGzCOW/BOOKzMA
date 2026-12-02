@@ -145,6 +145,61 @@ def test_social_book_notes_open_note_creation_choice(dispatcher, telegram, monke
     asyncio.run(run())
 
 
+def test_social_reader_profile_shows_only_consented_fields(dispatcher, telegram, monkeypatch):
+    bot, _replies = telegram
+    target_id = 4_600_000_000_000_000_000
+    progress = SimpleNamespace(book=SimpleNamespace(title="Shared <Book>"), pages_read=80)
+    reader_match = SimpleNamespace(
+        user=SimpleNamespace(id=target_id, display_name="Reader"),
+        pages_read=45,
+        today=True,
+        week_active=True,
+        show_progress="none",
+        show_activity="none",
+    )
+    profile = SimpleNamespace(
+        match=reader_match,
+        current_books=("Current <Title>",),
+        finished_books=("Finished & Title",),
+    )
+    monkeypatch.setattr(
+        social_reading.books_repo, "get_progress", AsyncMock(return_value=progress)
+    )
+    monkeypatch.setattr(
+        social_reading.users,
+        "get_or_create",
+        AsyncMock(return_value=SimpleNamespace(timezone="Asia/Tehran")),
+    )
+    profile_query = AsyncMock(return_value=profile)
+    monkeypatch.setattr(social_reading.social_repo, "reader_profile_for_book", profile_query)
+    rendered = AsyncMock()
+    monkeypatch.setattr(social_reading, "show", rendered)
+
+    async def run():
+        await dispatcher.feed_update(
+            bot,
+            Update(
+                update_id=4,
+                callback_query=callback(f"social:reader:{target_id}:12"),
+            ),
+            session=session(),
+        )
+        profile_query.assert_awaited_once()
+        card = rendered.await_args.args[1]
+        assert "Shared &lt;Book&gt;" in card
+        assert "Current &lt;Title&gt;" in card
+        assert "Finished &amp; Title" in card
+        assert "۴۵ صفحه" not in card
+        assert "امروز" not in card
+        markup = rendered.await_args.args[2]
+        payloads = [button.callback_data for row in markup.inline_keyboard for button in row]
+        assert "social:notes:12" in payloads
+        assert f"social:block:{target_id}" in payloads
+        assert f"social:report:profile:{target_id}:12" in payloads
+
+    asyncio.run(run())
+
+
 def test_social_report_cancel_returns_to_book_notes(dispatcher, telegram, monkeypatch):
     bot, _replies = telegram
     render_notes = AsyncMock(return_value=True)
@@ -291,6 +346,8 @@ def test_social_progress_toggle_updates_the_visible_state(dispatcher, telegram, 
         discoverable=False,
         show_progress="none",
         show_activity="none",
+        show_current_books="none",
+        show_finished_books="none",
     )
     monkeypatch.setattr(
         social_reading.social_repo, "get_or_create_privacy", AsyncMock(return_value=privacy)

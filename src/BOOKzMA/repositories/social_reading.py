@@ -27,6 +27,13 @@ class ReaderMatch:
 
 
 @dataclass(frozen=True)
+class ReaderProfile:
+    match: ReaderMatch
+    current_books: tuple[str, ...]
+    finished_books: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class VisibleReadingNote:
     note: ReadingNote
     author: User
@@ -81,6 +88,18 @@ async def set_activity_visibility(
     return privacy
 
 
+async def set_book_visibility(
+    session: AsyncSession, user_id: int, kind: str, value: str
+) -> ReadingPrivacySettings:
+    if kind not in {"current", "finished"} or value not in {"none", "titles"}:
+        raise ValueError("invalid book visibility")
+    privacy = await get_or_create_privacy(session, user_id)
+    field = "show_current_books" if kind == "current" else "show_finished_books"
+    setattr(privacy, field, value)
+    await session.flush()
+    return privacy
+
+
 async def same_book_readers(
     session: AsyncSession,
     viewer_id: int,
@@ -89,6 +108,7 @@ async def same_book_readers(
     *,
     limit: int = 8,
     offset: int = 0,
+    reader_id: int | None = None,
 ) -> list[ReaderMatch]:
     blocked_ids = select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
     blockers = select(SocialBlock.blocker_id).where(SocialBlock.blocked_id == viewer_id)
@@ -122,6 +142,7 @@ async def same_book_readers(
         .where(
             User.id != viewer_id,
             UserBook.status != "archived",
+            *([User.id == reader_id] if reader_id is not None else []),
             ReadingPrivacySettings.discoverable.is_(True),
             ReadingPrivacySettings.profile_visibility == "readers",
             ~User.id.in_(blocked_ids),
@@ -156,6 +177,51 @@ async def same_book_readers(
             show_activity,
         ) in result.all()
     ]
+
+
+async def reader_profile_for_book(
+    session: AsyncSession,
+    viewer_id: int,
+    reader_id: int,
+    book: UserBook,
+    today: date,
+) -> ReaderProfile | None:
+    matches = await same_book_readers(
+        session,
+        viewer_id,
+        book,
+        today,
+        limit=1,
+        reader_id=reader_id,
+    )
+    if not matches:
+        return None
+
+    privacy = await session.get(ReadingPrivacySettings, reader_id)
+    if privacy is None:
+        return None
+
+    current_books = ()
+    if privacy.show_current_books == "titles":
+        current_books = tuple(
+            await session.scalars(
+                select(UserBook.title)
+                .where(UserBook.user_id == reader_id, UserBook.status == "reading")
+                .order_by(UserBook.id.desc())
+                .limit(5)
+            )
+        )
+    finished_books = ()
+    if privacy.show_finished_books == "titles":
+        finished_books = tuple(
+            await session.scalars(
+                select(UserBook.title)
+                .where(UserBook.user_id == reader_id, UserBook.status == "finished")
+                .order_by(UserBook.finished_at.desc().nullslast(), UserBook.id.desc())
+                .limit(5)
+            )
+        )
+    return ReaderProfile(matches[0], current_books, finished_books)
 
 
 async def count_same_book_readers(session: AsyncSession, viewer_id: int, book: UserBook) -> int:

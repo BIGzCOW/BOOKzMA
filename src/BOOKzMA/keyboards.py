@@ -1094,6 +1094,8 @@ def social_profile_kb(
     discoverable: bool,
     show_progress: str = "none",
     show_activity: str = "none",
+    show_current_books: str = "none",
+    show_finished_books: str = "none",
 ) -> InlineKeyboardMarkup:
     progress_label = {
         "none": "پیشرفت: پنهان",
@@ -1105,6 +1107,14 @@ def social_profile_kb(
         "today": "فعالیت: امروز",
         "week": "فعالیت: این هفته",
     }.get(show_activity, "فعالیت: پنهان")
+    current_books_label = (
+        "کتاب‌های فعلی: عنوان‌ها" if show_current_books == "titles" else "کتاب‌های فعلی: پنهان"
+    )
+    finished_books_label = (
+        "کتاب‌های تمام‌شده: عنوان‌ها"
+        if show_finished_books == "titles"
+        else "کتاب‌های تمام‌شده: پنهان"
+    )
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -1115,6 +1125,8 @@ def social_profile_kb(
             ],
             [_btn(progress_label, "social:progress:toggle")],
             [_btn(activity_label, "social:activity:toggle")],
+            [_btn(current_books_label, "social:books:current:toggle")],
+            [_btn(finished_books_label, "social:books:finished:toggle")],
             [_btn("🔙 پروفایل", "profile")],
         ]
     )
@@ -1133,6 +1145,7 @@ def social_note_kb(book_id: int, discoverable: bool = False) -> InlineKeyboardMa
 def social_readers_kb(book_id: int, reader_ids: list[int] | None = None) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for reader_id in reader_ids or []:
+        rows.append([_btn("👤 نمایهٔ هم‌خوان", f"social:reader:{reader_id}:{book_id}")])
         rows.append(
             [
                 _btn("⛔ مسدود کردن", f"social:block:{reader_id}"),
@@ -1141,6 +1154,19 @@ def social_readers_kb(book_id: int, reader_ids: list[int] | None = None) -> Inli
         )
     rows.append([_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def social_reader_profile_kb(book_id: int, reader_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("📝 یادداشت‌های این کتاب", f"social:notes:{book_id}")],
+            [
+                _btn("⛔ مسدود کردن", f"social:block:{reader_id}"),
+                _btn("⚑ گزارش", f"social:report:profile:{reader_id}:{book_id}"),
+            ],
+            [_btn("🔙 هم‌خوان‌های این کتاب", f"social:readers:{book_id}")],
+        ]
+    )
 
 
 def social_notes_kb(
