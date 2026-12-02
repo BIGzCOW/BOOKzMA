@@ -1,4 +1,5 @@
 import re
+from html import escape
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -36,6 +37,19 @@ SOCIAL_REPORT_CANCEL_RE = re.compile(
     r"social:report:cancel:(profile|note):([0-9]{1,20}):([0-9]{1,10})"
 )
 SOCIAL_NOTE_REVEAL_RE = re.compile(r"social:note:reveal:([0-9]{1,10}):([0-9]{1,10})")
+
+# Book Hub regex patterns
+BOOK_HUB_MAIN_RE = re.compile(r"bookhub:main:([0-9]{1,10})")
+BOOK_HUB_READERS_RE = re.compile(
+    r"bookhub:readers:([0-9]{1,10})(?::(reading|finished|all))?(?::([0-9]{1,9}))?"
+)
+BOOK_HUB_NOTES_RE = re.compile(r"bookhub:notes:([0-9]{1,10})(?:[:]([0-9]{1,9}))?")
+BOOK_HUB_READER_RE = re.compile(r"bookhub:reader:([0-9]{1,20}):([0-9]{1,10})")
+BOOK_HUB_NOTE_CHOOSE_RE = re.compile(r"bookhub:note:choose:([0-9]{1,10})")
+BOOK_HUB_NOTE_RE = re.compile(r"bookhub:note:(private|readers):([0-9]{1,10})")
+BOOK_HUB_NOTE_VIEW_RE = re.compile(r"bookhub:note:view:([0-9]{1,10}):([0-9]{1,10})")
+BOOK_HUB_NOTE_HIDE_RE = re.compile(r"bookhub:note:hide:([0-9]{1,10}):([0-9]{1,10})")
+BOOK_HUB_NOTE_REVEAL_RE = re.compile(r"bookhub:note:reveal:([0-9]{1,10}):([0-9]{1,10})")
 
 
 def is_spoiler(note_page: int | None, viewer_pages: int) -> bool:
@@ -638,3 +652,438 @@ async def on_social_report(callback: CallbackQuery, session: AsyncSession) -> No
         await _render_readers(callback, session, book_id)
     else:
         await _render_notes(callback, session, book_id, 0)
+
+
+# ==================== Book Hub Handlers ====================
+
+
+async def _render_book_hub_main(
+    callback: CallbackQuery, session: AsyncSession, book_id: int
+) -> bool:
+    """Render the main Book Hub view."""
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        return False
+
+    await users.get_or_create(
+        session,
+        callback.from_user.id,
+        callback.from_user.username,
+        callback.from_user.full_name,
+    )
+
+    stats = await social_repo.book_hub_stats(session, callback.from_user.id, progress.book)
+    catalog_preview = None
+    if progress.book.catalog_message_id:
+        catalog_entry = await social_repo.get_book_hub_catalog_info(
+            session, progress.book.catalog_message_id
+        )
+        if catalog_entry and catalog_entry.caption_preview:
+            catalog_preview = catalog_entry.caption_preview[:200]
+
+    can_add_note = True  # User has this book in their library
+    has_readers = stats.reading_count > 0 or stats.finished_count > 0
+    has_notes = stats.notes_count > 0
+
+    await show(
+        callback,
+        texts.book_hub_main(
+            progress.book.title,
+            progress.book.author,
+            stats,
+            catalog_preview,
+        ),
+        keyboards.book_hub_kb(
+            book_id,
+            callback.from_user.id,
+            has_readers=has_readers,
+            has_notes=has_notes,
+            can_add_note=can_add_note,
+        ),
+    )
+    return True
+
+
+async def _render_book_hub_readers(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    book_id: int,
+    status_filter: str | None,
+    offset: int,
+) -> bool:
+    """Render the Book Hub readers list."""
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        return False
+
+    viewer = await users.get_or_create(
+        session,
+        callback.from_user.id,
+        callback.from_user.username,
+        callback.from_user.full_name,
+    )
+    today = local_today(viewer.timezone)
+
+    readers = await social_repo.book_hub_readers(
+        session,
+        callback.from_user.id,
+        progress.book,
+        today,
+        limit=8,
+        offset=offset,
+        status_filter=status_filter,
+    )
+    total = await social_repo.count_book_hub_readers(
+        session, callback.from_user.id, progress.book, status_filter
+    )
+
+    lines = []
+    for reader in readers:
+        lines.append(
+            texts.book_hub_reader_name(
+                reader.user.display_name,
+                reader.pages_read,
+                reader.status,
+                reader.today if reader.show_activity in ("today", "week") else None,
+                reader.show_progress,
+                reader.show_activity,
+            )
+        )
+
+    text = "\n\n".join(lines) if lines else texts.BOOK_HUB_NO_READERS
+    status_label = {"reading": "در حال خواندن", "finished": "تمام‌شده", None: "همه"}.get(
+        status_filter, "همه"
+    )
+    title = f"👥 هم‌خوان‌های «{escape(progress.book.title)}» — {status_label}"
+
+    await show(
+        callback,
+        f"{title}\n\n{text}",
+        keyboards.book_hub_readers_kb(
+            book_id,
+            [r.user.id for r in readers],
+            status_filter,
+            has_prev=offset > 0,
+            has_next=offset + 8 < total,
+            offset=offset,
+        ),
+    )
+    return True
+
+
+async def _render_book_hub_notes(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    book_id: int,
+    offset: int,
+) -> bool:
+    """Render the Book Hub notes list."""
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        return False
+
+    notes = await social_repo.visible_notes_for_book(
+        session,
+        callback.from_user.id,
+        progress.book,
+        limit=8,
+        offset=offset,
+    )
+
+    lines = []
+    for item in notes:
+        spoiler = item.note.user_id != callback.from_user.id and is_spoiler(
+            item.note.page_number, progress.pages_read
+        )
+        lines.append(
+            texts.book_hub_notes_preview(
+                item.author.display_name or item.author.username or "کتاب‌خوان",
+                item.note.page_number,
+                spoiler,
+                item.note.text,
+            )
+        )
+
+    text = "\n\n".join(lines) if lines else texts.BOOK_HUB_NO_NOTES
+
+    await show(
+        callback,
+        text,
+        keyboards.book_hub_notes_kb(
+            book_id,
+            offset,
+            [item.note.id for item in notes],
+            has_prev=offset > 0,
+            has_next=len(notes) == 8,
+        ),
+    )
+    return True
+
+
+async def _render_book_hub_note_detail(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    book_id: int,
+    note_id: int,
+) -> bool:
+    """Render a single note detail in Book Hub."""
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        return False
+
+    item = await social_repo.get_visible_reading_note(
+        session, callback.from_user.id, progress.book, note_id
+    )
+    if item is None:
+        return False
+
+    spoiler = item.note.user_id != callback.from_user.id and is_spoiler(
+        item.note.page_number, progress.pages_read
+    )
+
+    await show(
+        callback,
+        texts.book_hub_notes_preview(
+            item.author.display_name or item.author.username or "کتاب‌خوان",
+            item.note.page_number,
+            spoiler,
+            item.note.text,
+        ),
+        keyboards.book_hub_note_detail_kb(
+            book_id,
+            note_id,
+            is_owner=item.note.user_id == callback.from_user.id,
+            author_id=item.author.id,
+            is_spoiler=spoiler,
+        ),
+    )
+    return True
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_MAIN_RE))
+async def on_book_hub_main(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_MAIN_RE.fullmatch(callback.data or "")
+    book_id = int(match.group(1)) if match else None
+    if book_id is None or not await _render_book_hub_main(callback, session, book_id):
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_READERS_RE))
+async def on_book_hub_readers(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_READERS_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    book_id = int(match.group(1))
+    status_filter = match.group(2)
+    if status_filter == "all":
+        status_filter = None
+    offset = int(match.group(3) or "0") if match.group(3) else 0
+    if offset < 0 or offset > 2_147_483_647:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    if not await _render_book_hub_readers(callback, session, book_id, status_filter, offset):
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTES_RE))
+async def on_book_hub_notes(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_NOTES_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    book_id = int(match.group(1))
+    offset = int(match.group(2) or "0") if match.group(2) else 0
+    if offset < 0 or offset > 2_147_483_647:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    if not await _render_book_hub_notes(callback, session, book_id, offset):
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_READER_RE))
+async def on_book_hub_reader(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_READER_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    reader_id = int(match.group(1))
+    book_id = int(match.group(2))
+    if reader_id == callback.from_user.id:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    viewer = await users.get_or_create(
+        session,
+        callback.from_user.id,
+        callback.from_user.username,
+        callback.from_user.full_name,
+    )
+    profile = await social_repo.reader_profile_for_book(
+        session,
+        callback.from_user.id,
+        reader_id,
+        progress.book,
+        local_today(viewer.timezone),
+    )
+    if profile is None:
+        await callback.answer(texts.SOCIAL_PROFILE_UNAVAILABLE, show_alert=True)
+        return
+    match_obj = profile.match
+    pages_read = (
+        match_obj.pages_read
+        if match_obj.show_progress == "exact"
+        else match_obj.pages_read // 10 * 10
+        if match_obj.show_progress == "approximate"
+        else 0
+    )
+    activity_visible = (
+        match_obj.show_activity == "today" and match_obj.today
+    ) or (match_obj.show_activity == "week" and match_obj.week_active)
+    activity_today = match_obj.today if activity_visible else None
+    await callback.answer()
+    await show(
+        callback,
+        texts.social_reader_profile(
+            progress.book.title,
+            match_obj.user.display_name,
+            pages_read,
+            activity_today,
+            profile.current_books,
+            profile.finished_books,
+        ),
+        keyboards.social_reader_profile_kb(book_id, reader_id),
+    )
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTE_CHOOSE_RE))
+async def on_book_hub_note_choose(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_NOTE_CHOOSE_RE.fullmatch(callback.data or "")
+    book_id = int(match.group(1)) if match else None
+    if book_id is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    privacy = await social_repo.get_or_create_privacy(session, callback.from_user.id)
+    await session.commit()
+    await callback.answer()
+    await show(
+        callback,
+        texts.SOCIAL_NOTE_CHOOSE,
+        keyboards.book_hub_note_kb(book_id, privacy.discoverable),
+    )
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTE_RE))
+async def on_book_hub_note_choice(
+    callback: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    match = BOOK_HUB_NOTE_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    visibility = match.group(1)
+    book_id = int(match.group(2))
+    if not await books_repo.get_progress(session, callback.from_user.id, book_id):
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    if visibility == "readers":
+        privacy = await social_repo.get_or_create_privacy(session, callback.from_user.id)
+        if not privacy.discoverable:
+            await session.commit()
+            await callback.answer(texts.SOCIAL_NOTE_NEEDS_OPTIN, show_alert=True)
+            await show(
+                callback,
+                texts.SOCIAL_PROFILE_MENU,
+                keyboards.social_profile_kb(
+                    privacy.discoverable,
+                    privacy.show_progress,
+                    privacy.show_activity,
+                    privacy.show_current_books,
+                    privacy.show_finished_books,
+                ),
+            )
+            return
+    await state.set_state(SocialReadingNote.waiting_for_text)
+    await state.update_data(book_id=book_id, visibility=visibility)
+    await callback.answer()
+    await show(callback, texts.SOCIAL_ASK_NOTE, None)
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTE_VIEW_RE))
+async def on_book_hub_note_view(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_NOTE_VIEW_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    note_id = int(match.group(1))
+    book_id = int(match.group(2))
+    if not await _render_book_hub_note_detail(callback, session, book_id, note_id):
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    await callback.answer()
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTE_HIDE_RE))
+async def on_book_hub_note_hide(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_NOTE_HIDE_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    note_id = int(match.group(1))
+    book_id = int(match.group(2))
+    removed = await social_repo.hide_reading_note(session, note_id, callback.from_user.id)
+    if not removed:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    await session.commit()
+    await callback.answer(texts.SOCIAL_NOTE_REMOVED)
+    await _render_book_hub_notes(callback, session, book_id, 0)
+
+
+@private_router.callback_query(F.data.regexp(BOOK_HUB_NOTE_REVEAL_RE))
+async def on_book_hub_note_reveal(callback: CallbackQuery, session: AsyncSession) -> None:
+    match = BOOK_HUB_NOTE_REVEAL_RE.fullmatch(callback.data or "")
+    if match is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    note_id = int(match.group(1))
+    book_id = int(match.group(2))
+    progress = await books_repo.get_progress(session, callback.from_user.id, book_id)
+    if progress is None:
+        await callback.answer(texts.BOOK_NOT_FOUND, show_alert=True)
+        return
+    item = await social_repo.get_visible_reading_note(
+        session, callback.from_user.id, progress.book, note_id
+    )
+    if item is None:
+        await callback.answer(texts.INVALID_ACTION, show_alert=True)
+        return
+    await callback.answer()
+    await show(
+        callback,
+        texts.book_hub_notes_preview(
+            item.author.display_name or item.author.username or "کتاب‌خوان",
+            item.note.page_number,
+            False,
+            item.note.text,
+        ),
+        keyboards.book_hub_note_detail_kb(
+            book_id,
+            note_id,
+            is_owner=item.note.user_id == callback.from_user.id,
+            author_id=item.author.id,
+        ),
+    )

@@ -265,6 +265,7 @@ def book_detail_with_pages_kb(
         rows.append([_btn("🗄 آرشیو کتاب", f"book:archive:{book_id}")])
     note_label = "📝 دیدن یادداشت" if has_note else "📝 افزودن یادداشت"
     rows.append([_btn(note_label, f"book:note:{book_id}")])
+    rows.append([_btn("📚 کتاب‌هاب", f"bookhub:main:{book_id}")])
     rows.append([_btn("👥 هم‌خوان‌ها", f"social:readers:{book_id}")])
     rows.append([_btn("✍️ یادداشت اجتماعی", f"social:notes:{book_id}")])
     rows.append([_btn("🔙 کتابخانه من", "books")])
@@ -1231,3 +1232,116 @@ def social_unblock_kb(user_id: int) -> InlineKeyboardMarkup:
             [_btn("🔙 برگشت به کتاب", "books")],
         ]
     )
+
+
+def book_hub_kb(
+    book_id: int,
+    viewer_id: int,
+    has_readers: bool,
+    has_notes: bool,
+    can_add_note: bool,
+) -> InlineKeyboardMarkup:
+    """Main Book Hub keyboard."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if has_readers:
+        rows.append([_btn("👥 هم‌خوان‌ها", f"bookhub:readers:{book_id}")])
+    if has_notes:
+        rows.append([_btn("📝 یادداشت‌ها", f"bookhub:notes:{book_id}")])
+    if can_add_note:
+        rows.append([_btn("✍️ نوشتن یادداشت", f"bookhub:note:choose:{book_id}")])
+    rows.append([_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def book_hub_readers_kb(
+    book_id: int,
+    reader_ids: list[int],
+    status_filter: str | None,
+    has_prev: bool,
+    has_next: bool,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    """Keyboard for Book Hub readers list."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for reader_id in reader_ids:
+        rows.append([_btn("👤 نمایهٔ هم‌خوان", f"bookhub:reader:{reader_id}:{book_id}")])
+        rows.append(
+            [
+                _btn("⛔ مسدود کردن", f"social:block:{reader_id}"),
+                _btn("⚑ گزارش", f"social:report:profile:{reader_id}:{book_id}"),
+            ]
+        )
+    navigation: list[InlineKeyboardButton] = []
+    if has_prev:
+        navigation.append(_btn("قبلی", f"bookhub:readers:{book_id}:{max(0, offset - 8)}"))
+    if has_next:
+        navigation.append(_btn("بعدی", f"bookhub:readers:{book_id}:{offset + 8}"))
+    if navigation:
+        rows.append(navigation)
+    # Status filter tabs
+    filter_rows: list[InlineKeyboardButton] = []
+    for filter_val, label in [("reading", "در حال خواندن"), ("finished", "تمام‌شده"), (None, "همه")]:
+        prefix = "✓ " if status_filter == filter_val else ""
+        callback_data = f"bookhub:readers:{book_id}:{filter_val or 'all'}:0"
+        filter_rows.append(_btn(f"{prefix}{label}", callback_data))
+    if filter_rows:
+        rows.append(filter_rows)
+    rows.append([_btn("🔙 کتاب‌هاب", f"bookhub:main:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def book_hub_notes_kb(
+    book_id: int,
+    offset: int,
+    note_ids: list[int],
+    has_prev: bool,
+    has_next: bool,
+) -> InlineKeyboardMarkup:
+    """Keyboard for Book Hub notes list."""
+    rows = [[_btn("✍️ نوشتن یادداشت", f"bookhub:note:choose:{book_id}")]]
+    rows.extend(
+        [
+            [_btn("یادداشت «صفحه یا بازتاب»", f"bookhub:note:view:{note_id}:{book_id}")]
+            for note_id in note_ids
+        ]
+    )
+    navigation: list[InlineKeyboardButton] = []
+    if has_prev:
+        navigation.append(_btn("قبلی", f"bookhub:notes:{book_id}:{max(0, offset - 8)}"))
+    if has_next:
+        navigation.append(_btn("بعدی", f"bookhub:notes:{book_id}:{offset + 8}"))
+    if navigation:
+        rows.append(navigation)
+    rows.append([_btn("🔙 کتاب‌هاب", f"bookhub:main:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def book_hub_note_detail_kb(
+    book_id: int,
+    note_id: int,
+    is_owner: bool,
+    author_id: int,
+    is_spoiler: bool = False,
+) -> InlineKeyboardMarkup:
+    """Keyboard for Book Hub note detail."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if is_owner:
+        rows.append([_btn("🗑 حذف یادداشت", f"bookhub:note:hide:{note_id}:{book_id}")])
+    else:
+        rows.append([_btn("⛔ مسدود کردن نویسنده", f"social:block:{author_id}")])
+        rows.append([_btn("⚑ گزارش یادداشت", f"social:report:note:{note_id}:{book_id}")])
+    if is_spoiler:
+        rows.append([_btn("نمایش با مسئولیت خودم", f"bookhub:note:reveal:{note_id}:{book_id}")])
+    rows.append([_btn("🔙 یادداشت‌ها", f"bookhub:notes:{book_id}:0")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def book_hub_note_kb(book_id: int, discoverable: bool = False) -> InlineKeyboardMarkup:
+    """Keyboard for choosing note visibility in Book Hub."""
+    rows = [[_btn("🔒 یادداشت خصوصی", f"bookhub:note:private:{book_id}")]]
+    if discoverable:
+        rows.append([_btn("👥 یادداشت برای هم‌خوان‌ها", f"bookhub:note:readers:{book_id}")])
+    else:
+        rows.append([_btn("تنظیمات هم‌خوانی", "social:profile")])
+    rows.append([_btn("🔙 کتاب‌هاب", f"bookhub:main:{book_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

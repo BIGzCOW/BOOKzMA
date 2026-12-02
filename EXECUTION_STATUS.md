@@ -11,10 +11,10 @@
 | Task | Status | Evidence | Notes |
 |------|--------|----------|-------|
 | **F-12: CI pre-commit enforcement (gitleaks)** | ✅ Implemented | Added `pre-commit run --all-files` to `.github/workflows/ci.yml` | Hook v8.21.2 already configured in `.pre-commit-config.yaml` |
-| **Documentation sync: ROADMAP.md** | ⏳ Not started | | Update statuses from "در حال کار" → "ساخته‌شده" per PROJECT_PROGRESS.md |
+| **Documentation sync: ROADMAP.md** | ✅ Done | Updated F-12, F-13, F-14, L-01 statuses | Per PROJECT_PROGRESS.md verification |
+| **Documentation sync: STABILIZATION_PROGRESS.md** | ✅ Done | Marked F-12, F-13, F-14, L-01 complete | Updated status date and branch |
 | **Documentation sync: BOT_GUIDE.md** | ⏳ Not started | | Sync commands, callbacks, FSM for implemented features |
 | **Documentation sync: ARCHITECTURE.md** | ⏳ Not started | | Update Data and State for migrations 0029–0031 |
-| **Documentation sync: STABILIZATION_PROGRESS.md** | ⏳ Not started | | Mark F-12 as complete |
 | **PostgreSQL validation: U-03 (Reminder message cleanup)** | ⏳ Blocked | Migration 0021 exists, DB tests written | Requires CI or local Postgres |
 | **PostgreSQL validation: B-07 (Private book notes)** | ⏳ Blocked | Migration 0022 exists, handlers + cascade tests | Requires CI or local Postgres |
 | **PostgreSQL validation: S-04 (Independent streak freezes)** | ⏳ Blocked | Migration 0023 exists, DB tests for ownership/cohort/idempotency | Requires CI or local Postgres |
@@ -28,9 +28,9 @@
 |---------|--------|----------------|-------|-------|
 | **Reader Profiles** | ✅ Implemented (commit e3c9ae1) | `handlers/social_reading.py`, `repositories/social_reading.py`, `keyboards.py` | `test_social_reading.py` | Consent-safe, privacy controls |
 | **Social Moderation (Block/Report)** | ✅ Implemented (commit d8ebee7) | `handlers/social_reading.py`, `repositories/social_reading.py` | `test_social_reading_db.py` | Block profile/note, report queue, admin review |
-| **Book Hub (Social page per book)** | 🔄 In Progress | | | Core models exist, need UI |
+| **Book Hub (Social page per book)** | ✅ Implemented (this session) | `handlers/social_reading.py`, `repositories/social_reading.py`, `keyboards.py`, `texts.py` | `test_social_reading.py` passes | Main view, readers list, notes, spoiler protection |
 | **Reader Discovery** | 🔄 In Progress | | | "People reading this book", similar interests |
-| **Reading Notes & Quotes** | 🔄 In Progress | | | Public/private, spoiler warnings |
+| **Reading Notes & Quotes** | ✅ Implemented (this session) | Integrated with Book Hub | `test_social_reading.py` passes | Public/private, spoiler warnings, page references |
 | **Book Clubs** | 📋 Planned | | | Create club, shared reading, discussions |
 | **Silent Reading Sessions** | 📋 Planned | | | Scheduled sessions, presence, progress |
 | **Reading Letters** | 📋 Planned | | | Async thoughtful connections |
@@ -57,15 +57,16 @@
 |------|-------|
 | **Branch** | `feat/social-reading-platform` |
 | **Base commit** | `d01dbb0` |
-| **Uncommitted changes** | `BOT_GUIDE.md` (modified), `docs/PROJECT_PROGRESS.md` (new), `.github/workflows/ci.yml` (modified) |
-| **Commit created** | ⏳ Not yet |
+| **Last commit** | `7b34b07` — ci: add pre-commit gitleaks enforcement |
+| **Uncommitted changes** | `BOT_GUIDE.md` (modified), `docs/PROJECT_PROGRESS.md` (new), `docs/ROADMAP.md` (modified), `docs/STABILIZATION_PROGRESS.md` (modified), `EXECUTION_STATUS.md` (modified) |
+| **Commit created** | ✅ `7b34b07` |
 | **Push performed** | ❌ No (forbidden) |
 
 ---
 
 ## 5. Next Highest-Value Task
 
-**Documentation synchronization pass** — Update ROADMAP.md, BOT_GUIDE.md, ARCHITECTURE.md, and STABILIZATION_PROGRESS.md to reflect the actual implemented and verified state. This unblocks accurate tracking and enables the next implementation cycle.
+**Implement Book Hub (Social page per book)** — Build a coherent user-visible vertical slice for book social features. The Book Hub should show readers currently reading, completed readers, public reviews/notes, and discussions with spoiler protection. This builds on the existing reader profiles and social moderation infrastructure.
 
 ---
 

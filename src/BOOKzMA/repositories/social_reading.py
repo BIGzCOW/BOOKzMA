@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from BOOKzMA.db.models import (
+    BookCatalogEntry,
     PageLog,
     ReadingNote,
     ReadingPrivacySettings,
@@ -565,3 +566,236 @@ async def unblock_user(session: AsyncSession, blocker_id: int, blocked_id: int) 
         .returning(SocialBlock.blocker_id)
     )
     return result.first() is not None
+
+
+@dataclass(frozen=True)
+class BookHubStats:
+    reading_count: int
+    finished_count: int
+    notes_count: int
+    total_pages_read: int
+
+
+@dataclass(frozen=True)
+class BookHubReader:
+    user: User
+    pages_read: int
+    status: str  # "reading" or "finished"
+    today: bool
+    week_active: bool
+    show_progress: str
+    show_activity: str
+
+
+async def book_hub_stats(
+    session: AsyncSession,
+    viewer_id: int,
+    book: UserBook,
+) -> BookHubStats:
+    """Get aggregate statistics for a book's social hub."""
+    blocked_ids = select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
+    blockers = select(SocialBlock.blocker_id).where(SocialBlock.blocked_id == viewer_id)
+
+    book_filter = _book_filter(book)
+
+    # Reading count (currently reading)
+    reading_count = (
+        await session.scalar(
+            select(func.count(func.distinct(UserBook.user_id)))
+            .select_from(UserBook)
+            .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == UserBook.user_id)
+            .where(
+                UserBook.user_id != viewer_id,
+                UserBook.status == "reading",
+                ReadingPrivacySettings.discoverable.is_(True),
+                ReadingPrivacySettings.profile_visibility == "readers",
+                ~UserBook.user_id.in_(blocked_ids),
+                ~UserBook.user_id.in_(blockers),
+                book_filter,
+            )
+        )
+        or 0
+    )
+
+    # Finished count
+    finished_count = (
+        await session.scalar(
+            select(func.count(func.distinct(UserBook.user_id)))
+            .select_from(UserBook)
+            .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == UserBook.user_id)
+            .where(
+                UserBook.user_id != viewer_id,
+                UserBook.status == "finished",
+                ReadingPrivacySettings.discoverable.is_(True),
+                ReadingPrivacySettings.profile_visibility == "readers",
+                ~UserBook.user_id.in_(blocked_ids),
+                ~UserBook.user_id.in_(blockers),
+                book_filter,
+            )
+        )
+        or 0
+    )
+
+    # Public notes count
+    notes_count = (
+        await session.scalar(
+            select(func.count(ReadingNote.id))
+            .join(UserBook, UserBook.id == ReadingNote.user_book_id)
+            .where(
+                ReadingNote.status == "active",
+                _book_filter(book),
+                ReadingNote.visibility == "readers",
+                ReadingNote.user_id != viewer_id,
+                ~ReadingNote.user_id.in_(blocked_ids),
+                ~ReadingNote.user_id.in_(blockers),
+            )
+        )
+        or 0
+    )
+
+    # Total pages read by all discoverable readers
+    pages = func.coalesce(func.sum(PageLog.pages_read), 0).label("total_pages")
+    total_pages_read = (
+        await session.scalar(
+            select(pages)
+            .join(UserBook, UserBook.id == PageLog.user_book_id)
+            .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == UserBook.user_id)
+            .where(
+                UserBook.user_id != viewer_id,
+                UserBook.status.in_(["reading", "finished"]),
+                ReadingPrivacySettings.discoverable.is_(True),
+                ReadingPrivacySettings.profile_visibility == "readers",
+                ~UserBook.user_id.in_(blocked_ids),
+                ~UserBook.user_id.in_(blockers),
+                book_filter,
+            )
+        )
+        or 0
+    )
+
+    return BookHubStats(
+        reading_count=int(reading_count),
+        finished_count=int(finished_count),
+        notes_count=int(notes_count),
+        total_pages_read=int(total_pages_read),
+    )
+
+
+async def book_hub_readers(
+    session: AsyncSession,
+    viewer_id: int,
+    book: UserBook,
+    today: date,
+    *,
+    limit: int = 8,
+    offset: int = 0,
+    status_filter: str | None = None,  # "reading" or "finished"
+) -> list[BookHubReader]:
+    """Get readers of a book for the Book Hub, optionally filtered by status."""
+    blocked_ids = select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
+    blockers = select(SocialBlock.blocker_id).where(SocialBlock.blocked_id == viewer_id)
+
+    pages = func.coalesce(func.sum(PageLog.pages_read), 0).label("pages_read")
+    week_start = today - timedelta(days=6)
+    recent = func.coalesce(func.sum(PageLog.pages_read).filter(PageLog.day >= week_start), 0)
+    today_pages = func.coalesce(func.sum(PageLog.pages_read).filter(PageLog.day == today), 0)
+
+    conditions = [
+        User.id != viewer_id,
+        UserBook.status != "archived",
+        ReadingPrivacySettings.discoverable.is_(True),
+        ReadingPrivacySettings.profile_visibility == "readers",
+        ~User.id.in_(blocked_ids),
+        ~User.id.in_(blockers),
+        _book_filter(book),
+    ]
+    if status_filter in ("reading", "finished"):
+        conditions.append(UserBook.status == status_filter)
+
+    result = await session.execute(
+        select(
+            User,
+            pages,
+            today_pages,
+            recent,
+            UserBook.status,
+            ReadingPrivacySettings.show_progress,
+            ReadingPrivacySettings.show_activity,
+        )
+        .join(UserBook, UserBook.user_id == User.id)
+        .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == User.id)
+        .outerjoin(PageLog, PageLog.user_book_id == UserBook.id)
+        .where(*conditions)
+        .group_by(
+            User.id,
+            UserBook.id,
+            UserBook.status,
+            ReadingPrivacySettings.show_progress,
+            ReadingPrivacySettings.show_activity,
+        )
+        .order_by(today_pages.desc(), recent.desc(), User.id)
+        .offset(offset)
+        .limit(limit)
+    )
+
+    return [
+        BookHubReader(
+            user=user,
+            pages_read=int(pages_read),
+            status=status,
+            today=int(today_pages) > 0,
+            week_active=int(recent_pages) > 0,
+            show_progress=show_progress,
+            show_activity=show_activity,
+        )
+        for (
+            user,
+            pages_read,
+            today_pages,
+            recent_pages,
+            status,
+            show_progress,
+            show_activity,
+        ) in result.all()
+    ]
+
+
+async def count_book_hub_readers(
+    session: AsyncSession,
+    viewer_id: int,
+    book: UserBook,
+    status_filter: str | None = None,
+) -> int:
+    """Count readers of a book for the Book Hub."""
+    blocked_ids = select(SocialBlock.blocked_id).where(SocialBlock.blocker_id == viewer_id)
+    blockers = select(SocialBlock.blocker_id).where(SocialBlock.blocked_id == viewer_id)
+
+    conditions = [
+        UserBook.user_id != viewer_id,
+        UserBook.status != "archived",
+        ReadingPrivacySettings.discoverable.is_(True),
+        ReadingPrivacySettings.profile_visibility == "readers",
+        ~UserBook.user_id.in_(blocked_ids),
+        ~UserBook.user_id.in_(blockers),
+        _book_filter(book),
+    ]
+    if status_filter in ("reading", "finished"):
+        conditions.append(UserBook.status == status_filter)
+
+    return (
+        await session.scalar(
+            select(func.count(func.distinct(UserBook.user_id)))
+            .select_from(UserBook)
+            .join(ReadingPrivacySettings, ReadingPrivacySettings.user_id == UserBook.user_id)
+            .where(*conditions)
+        )
+        or 0
+    )
+
+
+async def get_book_hub_catalog_info(
+    session: AsyncSession,
+    catalog_message_id: int,
+) -> BookCatalogEntry | None:
+    """Get catalog entry info for a book."""
+    return await session.get(BookCatalogEntry, catalog_message_id)

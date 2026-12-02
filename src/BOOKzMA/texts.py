@@ -1,4 +1,5 @@
 from html import escape
+from typing import TYPE_CHECKING
 
 from BOOKzMA.constants import (
     MAX_BOOK_NOTE_LENGTH,
@@ -12,6 +13,9 @@ from BOOKzMA.services.badges import badge_label
 from BOOKzMA.services.books import progress_percent
 from BOOKzMA.services.catalog_text import strip_channel_handles
 from BOOKzMA.utils import fa
+
+if TYPE_CHECKING:
+    from BOOKzMA.repositories.social_reading import BookHubStats
 
 MAX_STREAK_FREEZES = 3
 MAX_MESBAK_FREEZES = 3
@@ -1281,3 +1285,69 @@ def social_report_detail(detail) -> str:
                 lines.append("…")
             lines.append(f"وضعیت یادداشت: {detail.note.status}")
     return "\n".join(lines)
+
+
+BOOK_HUB_TITLE = "📚 کتاب‌هاب"
+BOOK_HUB_NO_READERS = "هنوز هم‌خوانی برای این کتاب وجود ندارد."
+BOOK_HUB_NO_NOTES = "برای این کتاب هنوز یادداشت قابل‌مشاهده‌ای نیست."
+
+
+def book_hub_main(
+    title: str,
+    author: str | None,
+    stats: "BookHubStats",
+    catalog_preview: str | None = None,
+) -> str:
+    lines = [f"<b>{BOOK_HUB_TITLE}</b>"]
+    lines.append(f"«{escape(title)}»")
+    if author:
+        lines.append(f"نویسنده: {escape(author)}")
+    lines.append("")
+    lines.append(f"👥 در حال خواندن: {fa(str(stats.reading_count))}")
+    lines.append(f"✅ تمام‌شده: {fa(str(stats.finished_count))}")
+    lines.append(f"📝 یادداشت‌ها: {fa(str(stats.notes_count))}")
+    lines.append(f"📖 کل صفحات خوانده‌شده: {fa(str(stats.total_pages_read))}")
+    if catalog_preview:
+        lines.append("")
+        lines.append(f"📋 {escape(catalog_preview)}")
+    return "\n".join(lines)
+
+
+def book_hub_reader_name(
+    name: str | None,
+    pages_read: int,
+    status: str,
+    today: bool | None,
+    show_progress: str,
+    show_activity: str,
+) -> str:
+    display = escape((name or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
+    status_label = "📖 در حال خواندن" if status == "reading" else "✅ تمام‌شده"
+    lines = [f"{status_label}  {display}"]
+    if today is not None:
+        if show_activity in ("today", "week") and today:
+            lines.append("امروز خوانده")
+        elif show_activity == "week":
+            lines.append("این هفته فعال بوده")
+    progress = ""
+    if show_progress == "exact":
+        progress = f" — {fa(str(pages_read))} صفحه"
+    elif show_progress == "approximate":
+        progress = f" — ∼{fa(str(pages_read // 10 * 10))} صفحه"
+    lines[-1] += progress
+    return "\n".join(lines)
+
+
+def book_hub_notes_preview(
+    author: str,
+    page_number: int | None,
+    spoiler: bool,
+    text: str,
+) -> str:
+    name = escape((author or "کتاب‌خوان").replace("\n", " ").strip()) or "کتاب‌خوان"
+    page = f" — صفحهٔ {fa(str(page_number))}" if page_number else ""
+    if spoiler:
+        body = SOCIAL_SPOILER_PREVIEW
+    else:
+        body = escape(text)
+    return f"📖 یادداشت {name}{page}\n\n{body}"
