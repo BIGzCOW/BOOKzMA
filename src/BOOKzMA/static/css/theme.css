@@ -1,0 +1,123 @@
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../fonts/Vazirmatn-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../fonts/Vazirmatn-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../fonts/Vazirmatn-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../fonts/Vazirmatn-Bold.ttf") format("truetype");
+  font-weight: 700 900;
+  font-display: swap;
+}
+
+/* ============================================================
+   THEME VARIABLES — Telegram (default), Dark, Light
+   ============================================================ */
+
+/* Base variables (fallbacks when Telegram theme vars unavailable) */
+:root {
+  --tg-bg: #0e1014;
+  --tg-bg2: #171a21;
+  --tg-text: #f4f6fb;
+  --tg-hint: #8b93a4;
+  --tg-accent: #4c8dff;
+  --tg-accent-ink: #ffffff;
+  --tg-destructive: #ff5d6c;
+  --tg-line: rgba(255, 255, 255, 0.08);
+  --tg-line-2: rgba(255, 255, 255, 0.14);
+  --tg-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  --tg-shadow-sm: 0 4px 14px -8px rgba(0, 0, 0, 0.5);
+
+  --success: #2fd39b;
+  --warning: #f7b955;
+  --accent-2: #8b5cf6;
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-xl: 30px;
+  --pad: 16px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Telegram theme (default) — uses Telegram WebApp CSS variables */
+[data-theme="telegram"] {
+  --bg: var(--tg-theme-bg-color, var(--tg-bg));
+  --bg2: var(--tg-theme-secondary-bg-color, var(--tg-bg2));
+  --card: var(--tg-theme-secondary-bg-color, #1b1f27);
+  --card-2: color-mix(in srgb, var(--tg-theme-secondary-bg-color, #1b1f27) 85%, transparent);
+  --text: var(--tg-theme-text-color, var(--tg-text));
+  --hint: var(--tg-theme-hint-color, var(--tg-hint));
+  --accent: var(--tg-theme-button-color, var(--tg-accent));
+  --accent-ink: var(--tg-theme-button-text-color, var(--tg-accent-ink));
+  --destructive: var(--tg-theme-destructive-text-color, var(--tg-destructive));
+  --line: var(--tg-line);
+  --line-2: var(--tg-line-2);
+  --shadow: var(--tg-shadow);
+  --shadow-sm: var(--tg-shadow-sm);
+  color-scheme: dark;
+}
+
+/* Manual Dark mode */
+[data-theme="dark"] {
+  --bg: #0e1014;
+  --bg2: #171a21;
+  --card: #1b1f27;
+  --card-2: #222834;
+  --text: #f4f6fb;
+  --hint: #8b93a4;
+  --accent: #4c8dff;
+  --accent-ink: #ffffff;
+  --destructive: #ff5d6c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 14px -8px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+/* Manual Light mode */
+[data-theme="light"] {
+  --bg: #f8fafc;
+  --bg2: #eef2f7;
+  --card: #ffffff;
+  --card-2: #f3f5fa;
+  --text: #111827;
+  --hint: #4b5563;
+  --accent: #2563eb;
+  --accent-ink: #ffffff;
+  --destructive: #dc2626;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-2: rgba(0, 0, 0, 0.14);
+  --shadow: 0 12px 34px -16px rgba(20, 30, 60, 0.28);
+  --shadow-sm: 0 6px 18px -10px rgba(20, 30, 60, 0.22);
+  color-scheme: light;
+}
+
+/* Weekly Card palette (used by insights image generation) */
+:root {
+  --wc-night-top: #0b0e14;
+  --wc-night-bottom: #141820;
+  --wc-glow-1: rgba(76, 141, 255, 0.18);
+  --wc-glow-2: rgba(139, 92, 246, 0.14);
+  --wc-glow-3: rgba(47, 211, 155, 0.12);
+  --wc-text-primary: #f4f6fb;
+  --wc-text-secondary: #a8b0c0;
+  --wc-text-on-primary: #0b0e14;
+  --wc-mint: #2fd39b;
+  --wc-amber: #f7b955;
+  --wc-ice: #6ee7ff;
+  --wc-fire: #ff6b35;
+}

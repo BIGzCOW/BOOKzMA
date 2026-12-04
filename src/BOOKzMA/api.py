@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 import asyncio
+import time as time_module
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -15,22 +16,31 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from aiogram.client.session.base import BaseSession
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy import select
 from io import StringIO
 import csv
 
 from BOOKzMA.bot import start_bot
 from BOOKzMA.config import Settings
+from BOOKzMA.constants import MAX_BOOK_NOTE_LENGTH, MAX_BOOK_PAGES, STREAK_LEADERBOARD_LIMIT
 from BOOKzMA.db.session import create_session_pool
-from BOOKzMA.repositories import readings, reminders, users
-from BOOKzMA.repositories import streak_freezes
-from BOOKzMA.services.streak import longest_streak, weekly_summary
+from BOOKzMA.repositories import badges as badges_repo
+from BOOKzMA.repositories import book_catalog, books, buddy, mesbak, readings, reminders, support
+from BOOKzMA.repositories import streak_freezes, users
+from BOOKzMA.services import books as books_service
+from BOOKzMA.services import badges as badges_service
+from BOOKzMA.services import insights
+from BOOKzMA.services.meilisearch import MeilisearchClient, MeilisearchUnavailable
+from BOOKzMA.services.reading_registration import register_reading
+from BOOKzMA.services.streak import displayed_streak, longest_streak, weekly_summary, compute_streak
+from BOOKzMA.services.calendar import week_start_saturday
 from BOOKzMA.services.streak_freezes import on_read
-from BOOKzMA.services.meilisearch import MeilisearchClient
 from BOOKzMA.utils import local_today
 from BOOKzMA.logging_config import setup_logging
 from BOOKzMA.db.models import (
@@ -39,7 +49,9 @@ from BOOKzMA.db.models import (
     StreakFreeze,
     Badge,
     MesbakEntry,
+    MesbakReminder,
     PageLog,
+    SupportTicket,
     UserBook,
 )
 
@@ -100,6 +112,100 @@ class TimezoneUpdate(BaseModel):
 class Identity(BaseModel):
     id: int
     username: str | None = None
+
+
+class BookCreate(BaseModel):
+    title: str
+    author: str | None = None
+    total_pages: int | None = Field(default=None, ge=1, le=MAX_BOOK_PAGES)
+    catalog_message_id: int | None = None
+
+
+class BookUpdate(BaseModel):
+    title: str | None = None
+    author: str | None = None
+    note: str | None = None
+    total_pages: int | None = Field(default=None, ge=1, le=MAX_BOOK_PAGES)
+
+
+class PageLogCreate(BaseModel):
+    pages_read: int = Field(ge=1, le=MAX_BOOK_PAGES)
+    day: date | None = None
+    idempotency_key: str = Field(min_length=8, max_length=64)
+
+
+class MesbakConfigure(BaseModel):
+    daily_goal: int = Field(ge=1, le=5)
+    times: list[time] = Field(min_length=1, max_length=5)
+
+
+class MesbakEntryCreate(BaseModel):
+    slot: int = Field(ge=1, le=5)
+    day: date | None = None
+
+
+class MesbakReminderSet(BaseModel):
+    slot: int = Field(ge=1, le=5)
+    time: time
+
+
+class SupportTicketCreate(BaseModel):
+    category: str | None = Field(default=None, max_length=32)
+
+
+class FixedWindowRateLimiter:
+    """Per-process fixed-window counter (D-04/D-10); no Redis (AGENTS.md hard rule)."""
+
+    def __init__(self) -> None:
+        self._hits: dict[tuple[str, int, int], int] = {}
+
+    def allow(self, bucket: str, limit: int, window_seconds: int) -> bool:
+        window = int(time_module.time() // window_seconds)
+        key = (bucket, window, limit)
+        count = self._hits.get(key, 0)
+        if count >= limit:
+            return False
+        self._hits[key] = count + 1
+        if len(self._hits) > 10_000:
+            self._prune(window)
+        return True
+
+    def _prune(self, current_window: int) -> None:
+        stale = [key for key in self._hits if key[1] < current_window - 1]
+        for key in stale:
+            del self._hits[key]
+
+
+class SimpleTTLCache:
+    """In-memory TTL cache for leaderboard (no Redis per AGENTS.md)."""
+
+    def __init__(self, ttl_seconds: int = 60) -> None:
+        self._cache: dict[str, tuple[float, object]] = {}
+        self._ttl = ttl_seconds
+
+    def get(self, key: str) -> object | None:
+        entry = self._cache.get(key)
+        if entry is None:
+            return None
+        expires_at, value = entry
+        if time_module.time() > expires_at:
+            del self._cache[key]
+            return None
+        return value
+
+    def set(self, key: str, value: object) -> None:
+        self._cache[key] = (time_module.time() + self._ttl, value)
+        if len(self._cache) > 1000:
+            self._prune()
+
+    def _prune(self) -> None:
+        now = time_module.time()
+        stale = [k for k, (exp, _) in self._cache.items() if exp <= now]
+        for k in stale:
+            del self._cache[k]
+
+
+leaderboard_cache = SimpleTTLCache(ttl_seconds=60)
 
 
 def _verify_init_data(init_data: str, bot_token: str) -> Identity:
@@ -275,6 +381,55 @@ def create_app(
             allow_headers=["Authorization", "Content-Type"],
         )
 
+    limiter = FixedWindowRateLimiter()
+    app.state.rate_limiter = limiter
+
+    def rate_limit(bucket: str, limit: int, window_seconds: int = 60):
+        async def dependency(
+            request: Request, identity: Identity = Depends(require_identity)
+        ) -> None:
+            request.state.identity = identity
+            if not limiter.allow(f"{bucket}:user:{identity.id}", limit, window_seconds):
+                retry_after = window_seconds - (int(time_module.time()) % window_seconds)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Rate limit exceeded",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+        return dependency
+
+    def rate_limit_ip(bucket: str, limit: int, window_seconds: int = 60):
+        async def dependency(request: Request) -> None:
+            client_ip = request.client.host if request.client else "unknown"
+            if not limiter.allow(f"{bucket}:ip:{client_ip}", limit, window_seconds):
+                retry_after = window_seconds - (int(time_module.time()) % window_seconds)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Rate limit exceeded",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+        return dependency
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' https://telegram.org; "
+            "connect-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self' https://telegram.org data:; "
+            "worker-src 'self'; frame-ancestors 'none'"
+        )
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.is_dir():
+        app.mount("/app", StaticFiles(directory=str(static_dir), html=True), name="mini_app")
+
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -292,7 +447,10 @@ def create_app(
         return {"status": "ok", "database": db_ok}
 
     @app.post("/api/v1/auth/telegram", response_model=TokenResponse, tags=["auth"])
-    async def telegram_auth(payload: TelegramAuthRequest) -> TokenResponse:
+    async def telegram_auth(
+        payload: TelegramAuthRequest,
+        _: None = Depends(rate_limit_ip("auth", 10)),
+    ) -> TokenResponse:
         token_value = app.state.settings.bot_token.get_secret_value()
         try:
             identity = _verify_init_data(payload.init_data, token_value)
@@ -309,6 +467,7 @@ def create_app(
     async def get_me(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("me", 60)),
     ) -> UserResponse:
         user = await _load_user(session, identity)
         return UserResponse(id=user.id, username=user.username, timezone=user.timezone)
@@ -318,6 +477,7 @@ def create_app(
         payload: TimezoneUpdate,
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("timezone", 10)),
     ) -> UserResponse:
         try:
             ZoneInfo(payload.timezone)
@@ -336,6 +496,7 @@ def create_app(
     async def get_weekly_summary(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("weekly", 30)),
     ) -> WeeklySummaryResponse:
         user = await _load_user(session, identity)
         return WeeklySummaryResponse(**await _get_weekly_summary(session, user.id, user.timezone))
@@ -344,6 +505,7 @@ def create_app(
     async def mark_read_today(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("read", 30)),
     ) -> ReadResponse:
         user = await _load_user(session, identity)
         today = local_today(user.timezone)
@@ -362,6 +524,7 @@ def create_app(
     async def list_reminders(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("reminders", 60)),
     ) -> list[ReminderResponse]:
         user = await _load_user(session, identity)
         records = await reminders.list_for_user(session, user.id)
@@ -377,6 +540,7 @@ def create_app(
         payload: ReminderCreate,
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("reminders_add", 10)),
     ) -> ReminderResponse:
         user = await _load_user(session, identity)
         result = await reminders.add(session, user.id, payload.time)
@@ -398,6 +562,7 @@ def create_app(
     async def delete_me(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("delete", 5)),
     ) -> None:
         await users.delete_account(session, identity.id)
         await session.commit()
@@ -407,6 +572,7 @@ def create_app(
         reminder_id: int,
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("reminders_del", 20)),
     ) -> None:
         user = await _load_user(session, identity)
         deleted = await reminders.delete_one(session, user.id, reminder_id)
@@ -419,6 +585,7 @@ def create_app(
     async def export_my_data(
         identity: Identity = Depends(require_identity),
         session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("export", 10)),
     ):
         from fastapi.responses import StreamingResponse
 
@@ -519,5 +686,645 @@ def create_app(
             media_type="text/csv",
             headers={"Content-Disposition": f"attachment; filename=bookzma_export_{user.id}.csv"},
         )
+
+    def _serialize_book(progress) -> dict:
+        book = progress.book
+        total = book.total_pages
+        return {
+            "id": book.id,
+            "title": book.title,
+            "author": book.author,
+            "note": book.note,
+            "status": book.status,
+            "total_pages": total,
+            "pages_read": progress.pages_read,
+            "progress_percent": books_service.progress_percent(progress.pages_read, total)
+            if total
+            else 0,
+            "catalog_message_id": book.catalog_message_id,
+            "created_at": book.created_at.isoformat() if book.created_at else None,
+        }
+
+    @app.get("/api/v1/me/stats", tags=["stats"])
+    async def get_stats(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("stats", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        today = local_today(user.timezone)
+        
+        shelf_task = books.shelf_summary(session, user.id)
+        days_task = readings.get_days(session, user.id)
+        frozen_task = streak_freezes.used_days(session, user.id)
+        total_pages_task = session.scalar(
+            select(func.coalesce(func.sum(PageLog.pages_read), 0))
+            .join(UserBook, UserBook.id == PageLog.user_book_id)
+            .where(UserBook.user_id == user.id)
+        )
+        badges_task = badges_repo.list_for_user(session, user.id)
+        freeze_balance_task = streak_freezes.balance(session, user.id)
+
+        shelf, days, frozen, total_pages, badges, freeze_balance = await asyncio.gather(
+            shelf_task,
+            days_task,
+            frozen_task,
+            total_pages_task,
+            badges_task,
+            freeze_balance_task,
+        )
+
+        return {
+            "total_books": shelf.total_count,
+            "reading_books": shelf.reading_count,
+            "finished_books": shelf.finished_count,
+            "planned_books": shelf.planned_count,
+            "archived_books": shelf.archived_count,
+            "unstarted_books": shelf.unstarted_count,
+            "pages_read": int(total_pages or 0),
+            "streak": displayed_streak(
+                days, today, frozen, user.comeback_bonus_days, user.comeback_base_day
+            ),
+            "longest_streak": longest_streak(days, frozen),
+            "freeze_balance": freeze_balance,
+            "badges": badges,
+        }
+
+    @app.get("/api/v1/me/badges", tags=["stats"])
+    async def get_badges(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("badges", 60)),
+    ) -> list[dict]:
+        user = await _load_user(session, identity)
+        codes = await badges_repo.list_for_user(session, user.id)
+        return [{"code": code, "label": badges_service.badge_label(code)} for code in codes]
+
+    @app.get("/api/v1/me/leaderboard", tags=["stats"])
+    async def get_leaderboard(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("leaderboard", 30)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        cache_key = "leaderboard:global"
+        cached = leaderboard_cache.get(cache_key)
+        if cached is not None:
+            entries = cached
+        else:
+            rows = await users.leaderboard_rows(session)
+            entries: list[dict] = []
+            for row in rows:
+                row_user_id, display_name, tz_name, bonus_days, bonus_base, days, frozen = row
+                member_today = local_today(tz_name)
+                streak = displayed_streak(days, member_today, frozen, bonus_days, bonus_base)
+                entries.append(
+                    {
+                        "user_id": row_user_id,
+                        "display_name": display_name or "کاربر",
+                        "streak": streak,
+                        "is_me": row_user_id == user.id,
+                    }
+                )
+            entries.sort(key=lambda item: (-item["streak"], item["display_name"], item["user_id"]))
+            leaderboard_cache.set(cache_key, entries)
+        top = entries[:STREAK_LEADERBOARD_LIMIT]
+        for rank, item in enumerate(top, start=1):
+            item["rank"] = rank
+        my_rank = next((item["rank"] for item in top if item["is_me"]), None)
+        return {"entries": top, "my_rank": my_rank, "total": len(entries)}
+
+    @app.get("/api/v1/me/reading", tags=["reading"])
+    async def get_reading_today(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("reading", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        today = local_today(user.timezone)
+        days = await readings.get_days(session, user.id)
+        frozen = await streak_freezes.used_days(session, user.id)
+        day_set = set(days)
+        frozen_set = set(frozen)
+        streak = displayed_streak(
+            days, today, frozen, user.comeback_bonus_days, user.comeback_base_day
+        )
+        week_start = week_start_saturday(today)
+        week_days = [week_start + timedelta(days=offset) for offset in range(7)]
+        read_days = [day for day in week_days if day in day_set]
+        summary = {
+            "start": week_days[0],
+            "end": week_days[-1],
+            "days_read": len(read_days),
+            "streak": compute_streak(day_set, today, frozen_set),
+            "longest_streak": longest_streak(days, frozen),
+            "days": [
+                {"date": day, "read": day in day_set, "frozen": day in frozen_set}
+                for day in week_days
+            ],
+        }
+        return {
+            "date": today.isoformat(),
+            "read": today in day_set,
+            "streak": streak,
+            "summary": summary,
+        }
+
+    @app.get("/api/v1/me/library", tags=["library"])
+    async def list_library(
+        offset: int = 0,
+        limit: int = 20,
+        archived: bool = False,
+        q: str | None = None,
+        status: str | None = None,
+        sort: str | None = None,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library", 60)),
+    ) -> list[dict]:
+        user = await _load_user(session, identity)
+        offset = max(offset, 0)
+        limit = max(1, min(limit, 50))
+        rows = await books.list_visible(
+            session,
+            user.id,
+            offset=offset,
+            limit=limit,
+            archived=archived,
+            q=q,
+            status=status,
+            sort=sort,
+        )
+        return [_serialize_book(row) for row in rows]
+
+    @app.post("/api/v1/me/library", status_code=201, tags=["library"])
+    async def add_book(
+        payload: BookCreate,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library_add", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        title = books_service.normalize_title(payload.title)
+        if title is None:
+            raise HTTPException(status_code=422, detail="Invalid book title")
+        author = books_service.normalize_author(payload.author) if payload.author else None
+        result, book = await books.add(
+            session,
+            user.id,
+            title,
+            author,
+            payload.total_pages,
+            catalog_message_id=payload.catalog_message_id,
+        )
+        if result == "exists" and book is not None:
+            await session.commit()
+            progress = await books.get_progress(session, user.id, book.id)
+            return _serialize_book(progress)
+        await session.commit()
+        progress = await books.get_progress(session, user.id, book.id)
+        return _serialize_book(progress)
+
+    @app.get("/api/v1/me/library/{book_id}", tags=["library"])
+    async def get_book(
+        book_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        progress = await books.get_progress(session, user.id, book_id)
+        if progress is None:
+            raise HTTPException(status_code=404, detail="Book not found")
+        return _serialize_book(progress)
+
+    @app.put("/api/v1/me/library/{book_id}", tags=["library"])
+    async def update_book(
+        book_id: int,
+        payload: BookUpdate,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library_update", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        progress = await books.get_progress(session, user.id, book_id)
+        if progress is None:
+            raise HTTPException(status_code=404, detail="Book not found")
+        values: dict = {}
+        if payload.title is not None:
+            title = books_service.normalize_title(payload.title)
+            if title is None:
+                raise HTTPException(status_code=422, detail="Invalid book title")
+            values["title"] = title
+        if payload.author is not None:
+            author = books_service.normalize_author(payload.author)
+            if author is None:
+                raise HTTPException(status_code=422, detail="Invalid book author")
+            values["author"] = author
+        if payload.note is not None:
+            if len(payload.note) > MAX_BOOK_NOTE_LENGTH:
+                raise HTTPException(status_code=422, detail="Note too long")
+            values["note"] = payload.note
+        if payload.total_pages is not None and progress.book.total_pages is None:
+            if progress.pages_read > payload.total_pages:
+                raise HTTPException(status_code=409, detail="Pages read exceed total")
+            values["total_pages"] = payload.total_pages
+            values["status"] = "reading"
+            values["page_count_set_at"] = datetime.now(timezone.utc)
+        if values:
+            await session.execute(
+                update(UserBook)
+                .where(UserBook.id == book_id, UserBook.user_id == user.id)
+                .values(**values)
+            )
+            await session.commit()
+        progress = await books.get_progress(session, user.id, book_id)
+        return _serialize_book(progress)
+
+    @app.post("/api/v1/me/library/{book_id}/archive", status_code=204, tags=["library"])
+    async def archive_book(
+        book_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library_archive", 20)),
+    ) -> None:
+        user = await _load_user(session, identity)
+        if not await books.archive(session, user.id, book_id):
+            await session.rollback()
+            raise HTTPException(status_code=404, detail="Book not found")
+        await session.commit()
+
+    @app.post("/api/v1/me/library/{book_id}/restore", status_code=204, tags=["library"])
+    async def restore_book(
+        book_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("library_restore", 20)),
+    ) -> None:
+        user = await _load_user(session, identity)
+        if not await books.restore(session, user.id, book_id):
+            await session.rollback()
+            raise HTTPException(status_code=404, detail="Book not found")
+        await session.commit()
+
+    @app.post("/api/v1/me/library/{book_id}/pages", tags=["library"])
+    async def log_book_pages(
+        book_id: int,
+        payload: PageLogCreate,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("pages", 30)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        day = payload.day or local_today(user.timezone)
+        digest = hashlib.sha256(
+            f"{book_id}:{day.isoformat()}:{payload.idempotency_key}".encode()
+        ).hexdigest()
+        source_message_id = int(digest[:15], 16)
+        result = await books.log_pages(
+            session, user.id, book_id, day, payload.pages_read, source_message_id
+        )
+        if result.status == "missing":
+            await session.rollback()
+            raise HTTPException(status_code=404, detail="Book not found")
+        if result.status == "over":
+            await session.rollback()
+            raise HTTPException(status_code=409, detail="Pages exceed total")
+        if result.status == "pages_missing":
+            await session.rollback()
+            raise HTTPException(status_code=409, detail="Set total pages first")
+        if result.status not in {"ok", "duplicate"}:
+            await session.rollback()
+            raise HTTPException(status_code=409, detail=f"Cannot log pages: {result.status}")
+        registration = None
+        if result.status == "ok":
+            registration = await register_reading(session, user, day)
+        await session.commit()
+        streak = registration.streak if registration is not None else None
+        return {
+            "status": result.status,
+            "source_message_id": source_message_id,
+            "progress": _serialize_book(result.progress) if result.progress else None,
+            "streak": streak,
+            "badges": list(registration.badges) if registration is not None else [],
+        }
+
+    @app.get("/api/v1/me/catalog/search", tags=["catalog"])
+    async def catalog_search(
+        q: str,
+        offset: int = 0,
+        limit: int = 20,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("catalog", 30)),
+    ) -> dict:
+        await _load_user(session, identity)
+        client: MeilisearchClient | None = app.state.catalog_search_client
+        try:
+            hits, has_next = await book_catalog.search(
+                session, q, offset=max(offset, 0), limit=max(1, min(limit, 50)), meilisearch=client
+            )
+        except MeilisearchUnavailable as exc:
+            raise HTTPException(
+                status_code=503, detail="Search is temporarily unavailable"
+            ) from exc
+        return {
+            "results": [
+                {
+                    "message_id": hit.message_id,
+                    "file_name": hit.file_name,
+                    "caption_preview": hit.caption_preview,
+                    "media_type": hit.media_type,
+                    "mime_type": hit.mime_type,
+                    "file_size": hit.file_size,
+                }
+                for hit in hits
+            ],
+            "has_next": has_next,
+        }
+
+    @app.post("/api/v1/me/catalog/add/{message_id}", status_code=201, tags=["catalog"])
+    async def catalog_add(
+        message_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("catalog_add", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        entry = await book_catalog.get_entry(session, message_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Catalog entry not found")
+        title = books_service.normalize_title(entry.file_name or entry.caption_preview or "")
+        if title is None:
+            title = f"کتاب {message_id}"
+        result, book = await books.add(
+            session, user.id, title, None, None, catalog_message_id=message_id
+        )
+        await session.commit()
+        progress = await books.get_progress(session, user.id, book.id)
+        payload = _serialize_book(progress)
+        payload["created"] = result == "ok"
+        return payload
+
+    @app.get("/api/v1/me/insights/card", tags=["insights"])
+    async def weekly_card(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+    ) -> Response:
+        user = await _load_user(session, identity)
+        allowed, limit_error = insights.check_production_limit(user.id, "weekly_card")
+        if not allowed:
+            raise HTTPException(status_code=429, detail=limit_error)
+        days = await readings.get_days(session, user.id)
+        frozen = await streak_freezes.used_days(session, user.id)
+        today = local_today(user.timezone)
+        name = user.display_name or user.username or ""
+        data, error = await insights.generate_weekly_card_image(
+            user.id, days, frozen, today, name
+        )
+        if data is None:
+            raise HTTPException(status_code=500, detail=error or "Image generation failed")
+        return Response(content=data, media_type="image/png")
+
+    @app.get("/api/v1/me/mesbak/profile", tags=["mesbak"])
+    async def mesbak_profile(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        profile = await mesbak.get_profile(session, user.id, local_today(user.timezone))
+        if profile is None:
+            return {"enabled": False}
+        return {
+            "enabled": profile.enabled,
+            "daily_goal": profile.daily_goal,
+            "next_daily_goal": profile.next_daily_goal,
+            "league_opt_in": profile.league_opt_in,
+        }
+
+    @app.post("/api/v1/me/mesbak/profile", tags=["mesbak"])
+    async def mesbak_configure(
+        payload: MesbakConfigure,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak_configure", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        try:
+            profile = await mesbak.configure(
+                session, user.id, payload.daily_goal, payload.times, local_today(user.timezone)
+            )
+        except ValueError as exc:
+            await session.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        await session.commit()
+        return {"enabled": profile.enabled, "daily_goal": profile.daily_goal}
+
+    @app.get("/api/v1/me/mesbak/entries", tags=["mesbak"])
+    async def mesbak_entries(
+        day: date | None = None,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        target = day or local_today(user.timezone)
+        slots = sorted(await mesbak.entries_for_day(session, user.id, target))
+        return {"day": target.isoformat(), "slots": slots}
+
+    @app.post("/api/v1/me/mesbak/entries", tags=["mesbak"])
+    async def mesbak_record(
+        payload: MesbakEntryCreate,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak_entries", 30)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        target = payload.day or local_today(user.timezone)
+        result = await mesbak.record_occurrence(session, user.id, target, payload.slot)
+        if result.status == "inactive":
+            await session.rollback()
+            raise HTTPException(status_code=409, detail="Mesbak is not active")
+        if result.status == "invalid_slot":
+            await session.rollback()
+            raise HTTPException(status_code=422, detail="Invalid slot for goal")
+        await session.commit()
+        return {
+            "status": result.status,
+            "completed_count": result.completed_count,
+            "daily_goal": result.daily_goal,
+            "day_complete": result.day_complete,
+        }
+
+    @app.get("/api/v1/me/mesbak/stats", tags=["mesbak"])
+    async def mesbak_stats(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        completed = sorted(await mesbak.completed_day_set(session, user.id))
+        return {
+            "completed_days": [d.isoformat() for d in completed],
+            "completed_count": len(completed),
+            "badges": await mesbak.list_badges(session, user.id),
+        }
+
+    @app.get("/api/v1/me/mesbak/reminders", tags=["mesbak"])
+    async def mesbak_reminders(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak", 60)),
+    ) -> list[dict]:
+        user = await _load_user(session, identity)
+        records = await mesbak.list_reminders(session, user.id)
+        return [{"slot": r.slot, "time": r.remind_at.isoformat()} for r in records]
+
+    @app.post("/api/v1/me/mesbak/reminders", tags=["mesbak"])
+    async def mesbak_set_reminder(
+        payload: MesbakReminderSet,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak_reminders", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        result = await mesbak.set_reminder_time(session, user.id, payload.slot, payload.time)
+        if result == "inactive":
+            await session.rollback()
+            raise HTTPException(status_code=409, detail="Mesbak is not active")
+        if result == "duplicate":
+            await session.rollback()
+            raise HTTPException(status_code=409, detail="Reminder time already used")
+        await session.commit()
+        return {"slot": payload.slot, "time": payload.time.isoformat()}
+
+    @app.delete(
+        "/api/v1/me/mesbak/reminders/{slot}", status_code=204, tags=["mesbak"]
+    )
+    async def mesbak_delete_reminder(
+        slot: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("mesbak_reminders", 20)),
+    ) -> None:
+        user = await _load_user(session, identity)
+        await session.execute(
+            delete(MesbakReminder).where(
+                MesbakReminder.user_id == user.id, MesbakReminder.slot == slot
+            )
+        )
+        await session.commit()
+
+    @app.get("/api/v1/me/buddies", tags=["buddies"])
+    async def list_buddies(
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("buddies", 60)),
+    ) -> list[dict]:
+        user = await _load_user(session, identity)
+        pairs = await buddy.active_buddy_users(session, user.id)
+        return [
+            {"pair_id": pair.id, "display_name": other.display_name, "pair_type": pair.pair_type}
+            for pair, other in pairs
+        ]
+
+    @app.delete("/api/v1/me/buddies/{pair_id}", status_code=204, tags=["buddies"])
+    async def end_buddy(
+        pair_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("buddies", 20)),
+    ) -> None:
+        user = await _load_user(session, identity)
+        found = await buddy.active_pair_for_user(session, user.id, pair_id)
+        if found is None:
+            await session.rollback()
+            raise HTTPException(status_code=404, detail="Buddy pair not found")
+        pair, _other = found
+        await buddy.end_pair(session, pair, user.id)
+        await session.commit()
+
+    @app.get("/api/v1/me/support/tickets", tags=["support"])
+    async def list_support_tickets(
+        offset: int = 0,
+        limit: int = 20,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("support", 60)),
+    ) -> list[dict]:
+        user = await _load_user(session, identity)
+        result = await session.scalars(
+            select(SupportTicket)
+            .where(SupportTicket.user_id == user.id)
+            .order_by(SupportTicket.updated_at.desc(), SupportTicket.id.desc())
+            .offset(max(offset, 0))
+            .limit(max(1, min(limit, 50)))
+        )
+        return [
+            {
+                "id": t.id,
+                "status": t.status,
+                "category": t.category,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+                "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+            }
+            for t in result
+        ]
+
+    @app.post("/api/v1/me/support/tickets", status_code=201, tags=["support"])
+    async def create_support_ticket(
+        payload: SupportTicketCreate,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("support", 10)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        ticket = await support.create_ticket(session, user.id, payload.category)
+        await session.commit()
+        return {
+            "id": ticket.id,
+            "status": ticket.status,
+            "category": ticket.category,
+            "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
+        }
+
+    @app.get("/api/v1/me/support/tickets/{ticket_id}", tags=["support"])
+    async def get_support_ticket(
+        ticket_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("support", 60)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        ticket = await support.get_ticket(session, ticket_id)
+        if ticket is None or ticket.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        _events, total = await support.list_ticket_messages(session, ticket_id)
+        return {
+            "id": ticket.id,
+            "status": ticket.status,
+            "category": ticket.category,
+            "message_count": total,
+            "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
+            "updated_at": ticket.updated_at.isoformat() if ticket.updated_at else None,
+        }
+
+    @app.put(
+        "/api/v1/me/support/tickets/{ticket_id}/reopen", tags=["support"]
+    )
+    async def reopen_support_ticket(
+        ticket_id: int,
+        identity: Identity = Depends(require_identity),
+        session: AsyncSession = Depends(get_session),
+        _: None = Depends(rate_limit("support", 20)),
+    ) -> dict:
+        user = await _load_user(session, identity)
+        ticket = await support.get_ticket(session, ticket_id)
+        if ticket is None or ticket.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        ticket = await support.reopen_ticket(session, ticket_id, user.id)
+        await session.commit()
+        return {"id": ticket.id, "status": ticket.status}
 
     return app

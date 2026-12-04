@@ -13,12 +13,14 @@ from BOOKzMA.config import Settings
 def test_polling_does_not_override_uvicorn_signal_handlers(monkeypatch):
     polling_options = {}
     isolation = []
+    command_menu_calls = []
 
     class StubBot:
         def __init__(self, **kwargs):
             self.session = SimpleNamespace(close=AsyncMock())
 
-        async def set_my_commands(self, *args, **kwargs):
+        async def set_my_commands(self, commands, *args, **kwargs):
+            command_menu_calls.append(list(commands))
             return None
 
         async def set_chat_menu_button(self, menu_button=None):
@@ -53,7 +55,11 @@ def test_polling_does_not_override_uvicorn_signal_handlers(monkeypatch):
     assert polling_options == {"handle_signals": False}
     assert len(isolation) == 1
     assert isinstance(isolation[0], SimpleEventIsolation)
+    # The command menu is cleared (handlers stay registered) so the Mini App link
+    # can occupy the menu button; every set_my_commands call registers no commands.
+    assert command_menu_calls and all(batch == [] for batch in command_menu_calls)
 
 
 def test_user_command_menu_exposes_only_start():
+    # Commands remain defined as handlers even though the menu is hidden.
     assert [command.command for command in bot_module.COMMANDS] == ["start"]

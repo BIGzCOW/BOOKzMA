@@ -198,15 +198,43 @@ async def list_visible(
     offset: int,
     limit: int,
     archived: bool = False,
+    q: str | None = None,
+    status: str | None = None,
+    sort: str | None = None,
 ) -> list[BookProgress]:
     pages = func.coalesce(func.sum(PageLog.pages_read), 0).label("pages_read")
     status_filter = UserBook.status == "archived" if archived else UserBook.status != "archived"
-    result = await session.execute(
+    
+    query = (
         select(UserBook, pages)
         .outerjoin(PageLog, PageLog.user_book_id == UserBook.id)
         .where(UserBook.user_id == user_id, status_filter)
         .group_by(UserBook.id)
-        .order_by(
+    )
+    
+    if q:
+        search_term = f"%{q}%"
+        query = query.where(
+            (UserBook.title.ilike(search_term)) | (UserBook.author.ilike(search_term))
+        )
+    
+    if status and status != "all":
+        query = query.where(UserBook.status == status)
+    
+    # Sorting
+    if sort == "title":
+        query = query.order_by(UserBook.title.asc())
+    elif sort == "author":
+        query = query.order_by(UserBook.author.asc().nulls_last())
+    elif sort == "progress":
+        query = query.order_by(pages.desc())
+    elif sort == "created_desc":
+        query = query.order_by(UserBook.created_at.desc())
+    elif sort == "created_asc":
+        query = query.order_by(UserBook.created_at.asc())
+    else:
+        # Default sort: status priority then created_at desc
+        query = query.order_by(
             case(
                 (UserBook.status == "reading", 0),
                 (UserBook.status == "planned", 1),
@@ -216,9 +244,9 @@ async def list_visible(
             UserBook.created_at.desc(),
             UserBook.id.desc(),
         )
-        .offset(offset)
-        .limit(limit)
-    )
+    
+    query = query.offset(offset).limit(limit)
+    result = await session.execute(query)
     return [BookProgress(book=book, pages_read=int(read)) for book, read in result.all()]
 
 

@@ -27,3 +27,4 @@ backups/
 .DS_Store
 
 .zcode/
+.agents_tmp

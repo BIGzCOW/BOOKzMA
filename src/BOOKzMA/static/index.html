@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0f0f1f" />
+  <meta name="description" content="بوک‌زما - ردیاب مطالعه و کتابخانه شخصی" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="بوک‌زما" />
+  <title>بوک‌زما</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <!-- Preload critical fonts -->
+  <link rel="preload" href="fonts/Vazirmatn-Regular.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="fonts/Vazirmatn-Medium.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="fonts/Vazirmatn-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="fonts/Vazirmatn-Bold.ttf" as="font" type="font/ttf" crossorigin />
+
+  <!-- Design System CSS (single bundled stylesheet) -->
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/screens.css" />
+
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span class="orb a"></span><span class="orb b"></span></div>
+
+  <div id="app" class="app">
+    <header id="topbar" class="topbar" hidden>
+      <button id="backBtn" class="iconbtn" type="button" aria-label="بازگشت">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <h1 id="screenTitle" class="title">خانه</h1>
+      <span id="avatar" class="avatar" aria-hidden="true"></span>
+    </header>
+
+    <main id="content" class="content" role="main">
+      <!-- Splash screen with modern loading -->
+      <div class="splash" id="splash">
+        <div class="splash-logo">ب</div>
+        <div class="splash-text">بوک‌زما</div>
+      </div>
+    </main>
+
+    <!-- Floating Tab Bar -->
+    <nav id="tabbar" class="tabbar" hidden aria-label="ناوبری اصلی">
+      <button class="tab" data-tab="home" type="button" role="tab" aria-selected="true">
+        <span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg></span>
+        <span class="tab-lbl">خانه</span>
+      </button>
+      <button class="tab" data-tab="library" type="button" role="tab" aria-selected="false">
+        <span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M7 4v16"/></svg></span>
+        <span class="tab-lbl">کتابخانه</span>
+      </button>
+      <button class="tab" data-tab="search" type="button" role="tab" aria-selected="false">
+        <span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.2-3.2"/></svg></span>
+        <span class="tab-lbl">جستجو</span>
+      </button>
+      <button class="tab" data-tab="insights" type="button" role="tab" aria-selected="false">
+        <span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9"/><path d="M10 19V5"/><path d="M16 19v-7"/><path d="M22 19H2"/></svg></span>
+        <span class="tab-lbl">بینش</span>
+      </button>
+      <button class="tab" data-tab="profile" type="button" role="tab" aria-selected="false">
+        <span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg></span>
+        <span class="tab-lbl">پروفایل</span>
+      </button>
+    </nav>
+
+    <!-- Toast Container -->
+    <div id="toast" class="toast" hidden role="alert" aria-live="polite"></div>
+  </div>
+
+  <!-- Main App Entry Point (ES Module) -->
+  <script type="module" src="js/app.js"></script>
+
+  <!-- Service Worker Registration -->
+  <script src="js/sw-register.js"></script>
+</body>
+</html>

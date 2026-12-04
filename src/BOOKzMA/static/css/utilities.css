@@ -1,0 +1,601 @@
+/* ============================================================
+   UTILITY CLASSES
+   ============================================================ */
+
+/* Display */
+.block {
+  display: block;
+}
+.flex {
+  display: flex;
+}
+.inline-flex {
+  display: inline-flex;
+}
+.grid {
+  display: grid;
+}
+.hidden {
+  display: none !important;
+}
+.invisible {
+  visibility: hidden;
+}
+
+/* Flex direction */
+.flex-col {
+  flex-direction: column;
+}
+.flex-row {
+  flex-direction: row;
+}
+.flex-wrap {
+  flex-wrap: wrap;
+}
+.flex-nowrap {
+  flex-wrap: nowrap;
+}
+
+/* Flex grow/shrink */
+.flex-1 {
+  flex: 1 1 0%;
+}
+.flex-auto {
+  flex: 1 1 auto;
+}
+.flex-initial {
+  flex: 0 1 auto;
+}
+.flex-none {
+  flex: none;
+}
+.grow {
+  flex-grow: 1;
+}
+.shrink-0 {
+  flex-shrink: 0;
+}
+
+/* Alignment */
+.items-center {
+  align-items: center;
+}
+.items-start {
+  align-items: flex-start;
+}
+.items-end {
+  align-items: flex-end;
+}
+.items-stretch {
+  align-items: stretch;
+}
+.justify-center {
+  justify-content: center;
+}
+.justify-start {
+  justify-content: flex-start;
+}
+.justify-end {
+  justify-content: flex-end;
+}
+.justify-between {
+  justify-content: space-between;
+}
+.justify-around {
+  justify-content: space-around;
+}
+.gap-1 {
+  gap: 4px;
+}
+.gap-2 {
+  gap: 8px;
+}
+.gap-3 {
+  gap: 12px;
+}
+.gap-4 {
+  gap: 16px;
+}
+.gap-6 {
+  gap: 24px;
+}
+.gap-8 {
+  gap: 32px;
+}
+
+/* Spacing */
+.p-1 {
+  padding: 4px;
+}
+.p-2 {
+  padding: 8px;
+}
+.p-3 {
+  padding: 12px;
+}
+.p-4 {
+  padding: 16px;
+}
+.p-6 {
+  padding: 24px;
+}
+.px-2 {
+  padding-inline: 8px;
+}
+.px-3 {
+  padding-inline: 12px;
+}
+.px-4 {
+  padding-inline: 16px;
+}
+.py-1 {
+  padding-block: 4px;
+}
+.py-2 {
+  padding-block: 8px;
+}
+.py-3 {
+  padding-block: 12px;
+}
+.m-1 {
+  margin: 4px;
+}
+.m-2 {
+  margin: 8px;
+}
+.m-4 {
+  margin: 16px;
+}
+.mx-auto {
+  margin-inline: auto;
+}
+.my-auto {
+  margin-block: auto;
+}
+.mt-1 {
+  margin-top: 4px;
+}
+.mt-2 {
+  margin-top: 8px;
+}
+.mt-4 {
+  margin-top: 16px;
+}
+.mb-1 {
+  margin-bottom: 4px;
+}
+.mb-2 {
+  margin-bottom: 8px;
+}
+.mb-4 {
+  margin-bottom: 16px;
+}
+.ml-2 {
+  margin-inline-start: 8px;
+}
+.mr-2 {
+  margin-inline-end: 8px;
+}
+
+/* Width/Height */
+.w-full {
+  width: 100%;
+}
+.w-auto {
+  width: auto;
+}
+.h-full {
+  height: 100%;
+}
+.h-auto {
+  height: auto;
+}
+.min-w-0 {
+  min-width: 0;
+}
+.max-w-screen {
+  max-width: 560px;
+}
+
+/* Typography */
+.text-xs {
+  font-size: 11px;
+}
+.text-sm {
+  font-size: 13px;
+}
+.text-base {
+  font-size: 15px;
+}
+.text-lg {
+  font-size: 18px;
+}
+.text-xl {
+  font-size: 22px;
+}
+.text-2xl {
+  font-size: 28px;
+}
+.text-3xl {
+  font-size: 36px;
+}
+.text-4xl {
+  font-size: 48px;
+}
+.font-normal {
+  font-weight: 400;
+}
+.font-medium {
+  font-weight: 500;
+}
+.font-semibold {
+  font-weight: 600;
+}
+.font-bold {
+  font-weight: 700;
+}
+.font-extrabold {
+  font-weight: 800;
+}
+.font-black {
+  font-weight: 900;
+}
+.leading-tight {
+  line-height: 1.25;
+}
+.leading-normal {
+  line-height: 1.6;
+}
+.leading-relaxed {
+  line-height: 1.75;
+}
+.text-center {
+  text-align: center;
+}
+.text-start {
+  text-align: start;
+}
+.text-end {
+  text-align: end;
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Colors */
+.text-primary {
+  color: var(--text);
+}
+.text-secondary {
+  color: var(--hint);
+}
+.text-accent {
+  color: var(--accent);
+}
+.text-success {
+  color: var(--success);
+}
+.text-warning {
+  color: var(--warning);
+}
+.text-destructive {
+  color: var(--destructive);
+}
+.text-on-accent {
+  color: var(--accent-ink);
+}
+.bg-primary {
+  background: var(--bg);
+}
+.bg-secondary {
+  background: var(--bg2);
+}
+.bg-card {
+  background: var(--card);
+}
+.bg-card-2 {
+  background: var(--card-2);
+}
+.bg-accent {
+  background: var(--accent);
+}
+.bg-success {
+  background: var(--success);
+}
+.bg-warning {
+  background: var(--warning);
+}
+.bg-destructive {
+  background: var(--destructive);
+}
+
+/* Borders */
+.border {
+  border: 1px solid var(--line);
+}
+.border-2 {
+  border: 2px solid var(--line);
+}
+.border-accent {
+  border-color: var(--accent);
+}
+.border-success {
+  border-color: var(--success);
+}
+.border-destructive {
+  border-color: var(--destructive);
+}
+.rounded-sm {
+  border-radius: var(--r-sm);
+}
+.rounded-md {
+  border-radius: var(--r-md);
+}
+.rounded-lg {
+  border-radius: var(--r-lg);
+}
+.rounded-xl {
+  border-radius: var(--r-xl);
+}
+.rounded-full {
+  border-radius: 999px;
+}
+
+/* Shadows */
+.shadow-sm {
+  box-shadow: var(--shadow-sm);
+}
+.shadow {
+  box-shadow: var(--shadow);
+}
+.shadow-none {
+  box-shadow: none;
+}
+
+/* Transitions */
+.transition {
+  transition: all 0.2s var(--ease);
+}
+.transition-fast {
+  transition: all 0.1s var(--ease);
+}
+.transition-slow {
+  transition: all 0.3s var(--ease);
+}
+.transition-transform {
+  transition: transform 0.15s var(--ease);
+}
+.transition-opacity {
+  transition: opacity 0.2s var(--ease);
+}
+.transition-colors {
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
+}
+
+/* Cursor */
+.cursor-pointer {
+  cursor: pointer;
+}
+.cursor-default {
+  cursor: default;
+}
+.cursor-not-allowed {
+  cursor: not-allowed;
+}
+
+/* Overflow */
+.overflow-hidden {
+  overflow: hidden;
+}
+.overflow-auto {
+  overflow: auto;
+}
+.overflow-x-auto {
+  overflow-x: auto;
+}
+.overflow-y-auto {
+  overflow-y: auto;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Position */
+.relative {
+  position: relative;
+}
+.absolute {
+  position: absolute;
+}
+.fixed {
+  position: fixed;
+}
+.sticky {
+  position: sticky;
+}
+.inset-0 {
+  inset: 0;
+}
+.top-0 {
+  top: 0;
+}
+.bottom-0 {
+  bottom: 0;
+}
+.left-0 {
+  left: 0;
+}
+.right-0 {
+  right: 0;
+}
+.z-10 {
+  z-index: 10;
+}
+.z-20 {
+  z-index: 20;
+}
+.z-30 {
+  z-index: 30;
+}
+.z-40 {
+  z-index: 40;
+}
+.z-50 {
+  z-index: 50;
+}
+.z-60 {
+  z-index: 60;
+}
+.z-100 {
+  z-index: 100;
+}
+
+/* Interactivity */
+.select-none {
+  user-select: none;
+}
+.select-auto {
+  user-select: auto;
+}
+.pointer-events-none {
+  pointer-events: none;
+}
+.pointer-events-auto {
+  pointer-events: auto;
+}
+.resize-none {
+  resize: none;
+}
+.resize-y {
+  resize: vertical;
+}
+
+/* RTL Support */
+[dir="rtl"] .rtl\:flip {
+  transform: scaleX(-1);
+}
+[dir="rtl"] .rtl\:space-x-reverse > :not(:first-child) {
+  margin-inline-start: 0;
+  margin-inline-end: var(--gap, 8px);
+}
+
+/* Persian numerals */
+.fa-num {
+  font-family: "Vazirmatn", system-ui;
+}
+
+/* Screen reader only */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Print */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+
+/* High contrast mode */
+@media (prefers-contrast: high) {
+  :root {
+    --line: currentColor;
+    --line-2: currentColor;
+  }
+  .card,
+  .item,
+  .btn {
+    border-width: 2px;
+  }
+}
+
+/* Touch targets - ensure minimum 44x44px */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Safe area insets */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-left {
+  padding-inline-start: env(safe-area-inset-left);
+}
+.safe-right {
+  padding-inline-end: env(safe-area-inset-right);
+}
+.safe-all {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* Aspect ratio */
+.aspect-square {
+  aspect-ratio: 1 / 1;
+}
+.aspect-video {
+  aspect-ratio: 16 / 9;
+}
+.aspect-book {
+  aspect-ratio: 2 / 3;
+}
+
+/* Grid helpers */
+.grid-cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.grid-cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.grid-cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Placeholders */
+.placeholder-hint::placeholder {
+  color: var(--hint);
+}
+
+/* Disable tap highlight globally */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Text selection */
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text);
+}

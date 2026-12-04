@@ -9,6 +9,101 @@ import httpx
 
 MAX_TOTAL_HITS = 10_000
 
+# Expanded Persian stop words for better search relevance
+# These are common Persian words that should be excluded from search to improve precision
+PERSIAN_STOP_WORDS = [
+    "و", "در", "از", "به", "با", "را", "که", "این", "آن", "برای",
+    "شد", "بود", "می‌بود", "می‌شوند", "می‌شود", "می‌شوید",
+    "می‌شوی", "می‌شو", "می‌شه", "می‌شواه",
+    "می‌باش", "می‌باشیم", "می‌باشید", "می‌باشند",
+    "است", "های", "هایم", "هایید", "هایند",
+    "کتاب", "کتاب‌ها", "کتابها",
+    "من", "تو", "او", "ما", "شما", "آنها",
+    "یاد", "نگه", "داشت", "می‌دهد", "می‌خورد",
+]
+
+# Persian/Arabic synonyms for improved search matching
+# These help users find books even when using different but related terminology
+PERSIAN_SYNONYMS = {
+    "کتاب": ["کتاب", "book"],
+    "رمان": ["رمان", "novel", "داستان بلند"],
+    "داستان کوتاه": ["داستان کوتاه", "short story", "مجموعه داستان"],
+    "ادبیات": ["ادبیات", "الأدب", "literature"],
+    "ناشر": ["ناشر", "publisher", "انتشارات"],
+    "نویسنده": ["نویسنده", "author", "مؤلف"],
+    "مترجم": ["مترجم", "translator", "مترجمان"],
+    "مجموعه": ["مجموعه", "collection", "series"],
+    "جلد": ["جلد", "volume", "part"],
+    "فصل": ["فصل", "chapter"],
+    "شعر": ["شعر", "poetry", "poem"],
+    "بیوگرافی": ["بیوگرافی", "biography", "زندگینامه"],
+    "تاریخ": ["تاریخ", "history", "تاریخی"],
+    "علمی": ["علمی", "scientific", "science"],
+    "فلسفه": ["فلسفه", "philosophy"],
+    "روانشناسی": ["روانشناسی", "psychology"],
+    "اقتصاد": ["اقتصاد", "economics", "economy"],
+    "سیاست": ["سیاست", "politics", "political"],
+    "مذهبی": ["مذهبی", "religious", "اسلامی"],
+    "کودک": ["کودک", "children", "کودکان", "نوجوان"],
+    "م gazi": ["مغاز", "كودک", "نوجوان"],
+}
+
+# Arabic/Persian character normalization mappings
+# Handles common variations in Arabic character forms that appear in Persian texts
+ARABIC_PERSIAN_NORMALIZATION = {
+    # Yeh forms
+    " ی": " ی", "ي": "ی", "ی": "ی",
+    # Kaf forms  
+    " ک": " ک", "ك": "ک", "ک": "ک",
+    # Hamzah variations
+    " ء": " ا", "أ": "ا", "إ": "ا", "آ": "ا",
+    # Te marbutah to Heh
+    "ة": "ه", "ھ": "ه",
+    # La with Lam
+    "ل": "ل",
+}
+
+def normalize_persian_text(text: str) -> str:
+    """Normalize Persian/Arabic text for better search matching.
+    
+    This function:
+    1. Normalizes Arabic character forms to their Persian equivalents
+    2. Converts variant forms to standard forms
+    3. Handles common transliteration issues
+    
+    Args:
+        text: The Persian/Arabic text to normalize
+        
+    Returns:
+        Normalized text suitable for search indexing and querying
+    """
+    if not text:
+        return text
+    
+    result = text
+    # Apply Arabic-Persian normalizations
+    for arabic, persian in ARABIC_PERSIAN_NORMALIZATION.items():
+        result = result.replace(arabic, persian)
+    
+    # Normalize Yeh forms (handle different representations)
+    result = result.replace("ي", "ی")
+    result = result.replace("ي", "ی")
+    
+    # Normalize Kaf forms
+    result = result.replace("ك", "ک")
+    
+    # Normalize Hamzah to Alif
+    result = result.replace("ء", "ا")
+    result = result.replace("أ", "ا")
+    result = result.replace("إ", "ا")
+    
+    # Normalize Te marbutah to regular Heh
+    result = result.replace("ة", "ه")
+    result = result.replace("ھ", "ه")
+    
+    return result
+
+
 MEILISEARCH_INDEX_SETTINGS: dict[str, Any] = {
     "searchableAttributes": ["title", "file_name", "caption"],
     "displayedAttributes": [
@@ -21,25 +116,27 @@ MEILISEARCH_INDEX_SETTINGS: dict[str, Any] = {
         "media_type",
         "posted_at",
     ],
+    # Persian-optimized ranking: words first, then typo, proximity, exactness for fuzzy matching
     "rankingRules": [
         "words",
         "typo",
         "proximity",
+        "exactness",
         "attributeRank",
         "sort",
         "wordPosition",
-        "exactness",
         "posted_at:desc",
     ],
     "sortableAttributes": ["posted_at"],
-    "filterableAttributes": ["id"],
+    "filterableAttributes": ["id", "media_type", "mime_type"],
+    # More tolerant typo settings for Persian (words typically 3-6 chars)
     "typoTolerance": {
         "enabled": True,
-        "minWordSizeForTypos": {"oneTypo": 5, "twoTypos": 9},
+        "minWordSizeForTypos": {"oneTypo": 4, "twoTypos": 7},
         "disableOnNumbers": True,
     },
-    "stopWords": ["و", "در", "از", "به", "با", "را", "که", "این", "آن", "برای"],
-    "synonyms": {},
+    "stopWords": PERSIAN_STOP_WORDS,
+    "synonyms": PERSIAN_SYNONYMS,
     "pagination": {"maxTotalHits": MAX_TOTAL_HITS},
 }
 

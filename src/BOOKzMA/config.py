@@ -70,6 +70,7 @@ class Settings(CatalogSettings):
     rate_limit_max_updates: int = 20
     rate_limit_window_seconds: int = 10
     log_level: str = "INFO"
+    port: int = Field(default=8000, ge=1, le=65535)
 
     @property
     def admin_ids(self) -> frozenset[int]:

@@ -10,7 +10,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 from aiogram.types import (
     BotCommand,
     BotCommandScopeChat,
-    MenuButtonCommands,
+    MenuButtonDefault,
 )
 
 from BOOKzMA.config import Settings
@@ -101,13 +101,24 @@ async def start_bot(
         else:
             log.warning("book catalog sync disabled: configured SQLite file is unavailable")
     try:
-        await bot.set_my_commands(COMMANDS)
+        # Handlers (including /start and /admin) stay registered, but the command
+        # menu is cleared so the Mini App link can occupy the menu button instead.
+        await bot.set_my_commands([])
         for admin_id in settings.admin_ids:
-            await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=admin_id))
-        await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+            await bot.set_my_commands([], scope=BotCommandScopeChat(chat_id=admin_id))
+        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     except TelegramAPIError as exc:
         log.warning("set_my_commands failed (%s), continuing", type(exc).__name__)
+    def _log_polling_error(task: asyncio.Task) -> None:
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            log.exception("Telegram polling task failed")
+
     polling_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
+    polling_task.add_done_callback(_log_polling_error)
     log.info("Telegram polling task started")
     tasks.append(polling_task)
     return bot, tasks

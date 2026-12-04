@@ -12,6 +12,32 @@ CHANNEL_HANDLE_RE = re.compile(r"@[A-Za-z0-9_]{5,32}")
 PERSIAN_PLURAL_SUFFIX_RE = re.compile(r"(?<=[\u0600-\u06ff])ها\b")
 PERSIAN_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
+# Additional Arabic/Persian character mappings for normalization
+ARABIC_PERSIAN_TRANSLATION = str.maketrans(
+    {
+        "ي": "ی",          # Arabic Yeh -> Persian Yeh
+        "ى": "ی",          # Arabic Alif Maksura -> Persian Yeh
+        "ك": "ک",          # Arabic Kaf -> Persian Keh
+        "ۀ": "ه",          # Arabic Heh with Yeh above -> Persian Heh
+        "ة": "ه",          # Arabic Teh Marbuta -> Persian Heh
+        "ؤ": "و",          # Arabic Waw with Hamza -> Persian Vav
+        "أ": "ا",          # Arabic Alef with Hamza above -> Persian Alef
+        "إ": "ا",          # Arabic Alef with Hamza below -> Persian Alef
+        "ٱ": "ا",          # Arabic Alef Wasla -> Persian Alef
+        "ې": "ی",          # Persian medial Yeh
+        "ۆ": "و",          # Persian vowel
+        "گ": "گ",          # Persian Gaf (keep as is)
+        "چ": "چ",          # Persian Che (keep as is)
+        "پ": "پ",          # Persian Pe (keep as is)
+        "ژ": "ژ",          # Persian Zhe (keep as is)
+        "ـ": "",           # Arabic Tatweel/Kashida -> remove
+        "\u200c": " ",     # ZWNJ -> space
+        "\u200d": "",      # ZWJ -> remove
+        "\u200e": "",      # LRM -> remove
+        "\u200f": "",      # RLM -> remove
+    }
+)
+
 
 def strip_channel_handles(value: str | None) -> str:
     if value is None:
@@ -21,29 +47,29 @@ def strip_channel_handles(value: str | None) -> str:
 
 
 def normalize_catalog_text(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value).translate(
-        str.maketrans(
-            {
-                "ي": "ی",
-                "ى": "ی",
-                "ك": "ک",
-                "ۀ": "ه",
-                "ة": "ه",
-                "ؤ": "و",
-                "أ": "ا",
-                "إ": "ا",
-                "ٱ": "ا",
-                "ـ": "",
-                "\u200c": " ",
-            }
-        )
-    )
+    """Normalize text for Persian/Arabic search: character normalization,
+    digit conversion, plural handling."""
+    # Unicode NFKC normalization first
+    normalized = unicodedata.normalize("NFKC", value)
+
+    # Apply Arabic/Persian character translations
+    normalized = normalized.translate(ARABIC_PERSIAN_TRANSLATION)
+
+    # Remove combining marks (diacritics)
     normalized = "".join(
         character for character in normalized if unicodedata.category(character) != "Mn"
     )
+
+    # Convert Persian/Arabic digits to ASCII
     normalized = normalized.translate(PERSIAN_DIGIT_TRANSLATION)
+
+    # Normalize Persian plural suffix (های/ها -> ها)
     normalized = PERSIAN_PLURAL_SUFFIX_RE.sub(" ها", normalized)
-    return re.sub(r"\s+", " ", normalized).strip().lower()
+
+    # Collapse whitespace and normalize
+    normalized = re.sub(r"\s+", " ", normalized).strip().lower()
+
+    return normalized
 
 
 def build_search_document(
