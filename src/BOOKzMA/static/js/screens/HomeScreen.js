@@ -11,7 +11,6 @@ import { createReadingBookCard } from "../components/BookCard.js";
 import { createEmptyState } from "../components/EmptyState.js";
 import { createSkeleton, createHomeSkeleton } from "../components/Skeleton.js";
 import { el, faNum, jalali, toast, icon } from "../utils.js";
-import { MainButton } from "../app.js";
 
 let currentUser = null;
 let statsCache = null;
@@ -180,10 +179,6 @@ function createHomeContent(stats, reading, books) {
   );
 
   return fragment;
-}
-
-function createHomeSkeleton() {
-  return createHomeSkeleton();
 }
 
 function navigate(hash) {

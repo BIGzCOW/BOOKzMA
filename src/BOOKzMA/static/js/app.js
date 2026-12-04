@@ -9,6 +9,7 @@ import { api } from "./api.js";
 import { transitions } from "./transitions.js";
 import { initHaptics } from "./haptics.js";
 import { processOfflineQueue } from "./api.js";
+import { toast } from "./utils.js";
 
 // Import screen renderers
 import { renderHomeScreen } from "./screens/HomeScreen.js";
