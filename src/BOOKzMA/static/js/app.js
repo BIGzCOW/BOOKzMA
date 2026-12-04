@@ -108,7 +108,10 @@ function onRouteChange(route) {
  */
 function handleBackButton() {
   const tg = window.Telegram?.WebApp;
-  if (tg) {
+  const tgVersion = tg?.version || "6.0";
+  const hasBackButton = tg?.BackButton && parseFloat(tgVersion) >= 7.0;
+
+  if (hasBackButton) {
     // Wire Telegram WebApp BackButton to router history
     tg.BackButton.onClick(() => {
       window.__BOOKZMA_ROUTER__.goBack();
@@ -129,12 +132,18 @@ function handleBackButton() {
       tg.BackButton.show();
     }
   } else {
-    // Fallback: use custom back button
+    // Fallback: use custom back button (in topbar)
     const backBtn = document.getElementById("backBtn");
     if (backBtn) {
       backBtn.addEventListener("click", () => {
         window.__BOOKZMA_ROUTER__.goBack();
       });
+      // Show/hide custom back button
+      window.__BOOKZMA_ROUTER__.onRouteChange((route) => {
+        backBtn.hidden = route.name === "home";
+      });
+      const initialRoute = window.__BOOKZMA_ROUTER__.getCurrentRoute();
+      backBtn.hidden = initialRoute.name === "home";
     }
   }
 }
@@ -179,10 +188,18 @@ window.__BOOKZMA_MAIN_BUTTON__ = {
 async function initApp() {
   // Initialize Telegram WebApp
   const tg = window.Telegram?.WebApp;
+  const tgVersion = tg?.version || "6.0"; // Default to 6.0 if unknown
+  const isVersion7Plus = parseFloat(tgVersion) >= 7.0;
+
   if (tg) {
     tg.ready();
     tg.expand();
-    try { tg.setHeaderColor && tg.setHeaderColor(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()); } catch (e) { /* ignore */ }
+
+    // v7+ only APIs
+    if (isVersion7Plus) {
+      try { tg.setHeaderColor && tg.setHeaderColor(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()); } catch (e) { /* ignore */ }
+      try { tg.setBackgroundColor && tg.setBackgroundColor(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()); } catch (e) { /* ignore */ }
+    }
 
     // Initialize theme after WebApp is ready
     initTheme();
