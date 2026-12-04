@@ -713,26 +713,18 @@ def create_app(
     ) -> dict:
         user = await _load_user(session, identity)
         today = local_today(user.timezone)
-        
-        shelf_task = books.shelf_summary(session, user.id)
-        days_task = readings.get_days(session, user.id)
-        frozen_task = streak_freezes.used_days(session, user.id)
-        total_pages_task = session.scalar(
+
+        # Run queries sequentially to avoid SQLAlchemy concurrency error
+        shelf = await books.shelf_summary(session, user.id)
+        days = await readings.get_days(session, user.id)
+        frozen = await streak_freezes.used_days(session, user.id)
+        total_pages = await session.scalar(
             select(func.coalesce(func.sum(PageLog.pages_read), 0))
             .join(UserBook, UserBook.id == PageLog.user_book_id)
             .where(UserBook.user_id == user.id)
         )
-        badges_task = badges_repo.list_for_user(session, user.id)
-        freeze_balance_task = streak_freezes.balance(session, user.id)
-
-        shelf, days, frozen, total_pages, badges, freeze_balance = await asyncio.gather(
-            shelf_task,
-            days_task,
-            frozen_task,
-            total_pages_task,
-            badges_task,
-            freeze_balance_task,
-        )
+        badges = await badges_repo.list_for_user(session, user.id)
+        freeze_balance = await streak_freezes.balance(session, user.id)
 
         return {
             "total_books": shelf.total_count,
