@@ -186,6 +186,7 @@ class GroupConfigSnapshot:
     detection_mode: str
     topic_mode: str
     rate_profile: str
+    results_format: str = "full"
 
     @property
     def effectively_enabled(self) -> bool:
@@ -204,6 +205,7 @@ def snapshot_from_row(row: object) -> GroupConfigSnapshot:
         detection_mode=str(row.detection_mode),
         topic_mode=str(row.topic_mode),
         rate_profile=str(row.rate_profile),
+        results_format=str(getattr(row, "results_format", None) or "full"),
     )
 
 

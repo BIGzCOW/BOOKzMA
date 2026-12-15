@@ -843,6 +843,9 @@ class LibrarianGroup(Base):
         CheckConstraint(
             "rate_profile IN ('calm', 'standard', 'open')", name="ck_librarian_group_rate_profile"
         ),
+        CheckConstraint(
+            "results_format IN ('full', 'summary')", name="ck_librarian_group_results_format"
+        ),
     )
 
     chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
@@ -862,6 +865,9 @@ class LibrarianGroup(Base):
     )
     rate_profile: Mapped[str] = mapped_column(
         String(16), default="standard", server_default="standard"
+    )
+    results_format: Mapped[str] = mapped_column(
+        String(16), default="full", server_default="full"
     )
     config_link_hash: Mapped[str | None] = mapped_column(String(64))
     config_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

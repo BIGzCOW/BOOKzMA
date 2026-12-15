@@ -194,6 +194,10 @@ Each entry records current intent, not a claim that future work is implemented.
 
 **Follow-up 8 (2026-12-15, real-group feedback):** ambient triggers never fired in named forum topics while General worked: most topic messages are sent as replies, and the ambient filter rejected every reply to a human message before pattern matching. The reply guard is removed entirely — explicit detector phrases answer even as replies, and `every_message` keeps its literal contract (every short message, replies included) in activated topics; rate limiting, dedupe and topic policy remain the anti-spam bounds.
 
+**Follow-up 9 (2026-12-15, owner feedback):** groups can pick the result list format in private config (`glcfg:fmt:full|summary`, column `results_format`, migration `0037`; default `full` keeps the current output byte-identical — 6 per page with caption preview, file size/mime details and the owner-only hint). `summary` renders a shorter title-only list, 3 per page, with no caption preview, no file size and no owner hint in the initial list; the total/pages header is computed with the effective page size, and the detail view still shows caption and file size. Page size is resolved from the group snapshot at search and page-turn time, so toggling the format applies to the next search render without invalidating sessions.
+
+**Follow-up 10 (2026-12-15, owner feedback):** in `full` format, consecutive result items in the group list are separated by a `-----` line so each book block is visually distinct; `summary` lists and the private catalog keep the plain blank-line join (the separator is an opt-in `catalog_results` parameter passed only by the librarian full renderer).
+
 **Revisit when:** Real-client smoke tests (forum topics, command scope, Privacy Mode behavior) complete, or a group club feature (C-10) is approved.
 
 ## Open Decisions (Owner Only)

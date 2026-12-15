@@ -39,6 +39,7 @@ def group_row(**overrides):
         detection_mode="command",
         topic_mode="all",
         rate_profile="standard",
+        results_format="full",
         config_link_hash=None,
         config_link_expires_at=None,
     )
@@ -1125,6 +1126,134 @@ def test_ambient_detector_rate_blocked_replies_once(
 def test_results_text_header_shows_total_and_page():
     text = glh._results_text("بوف کور", 6, [hit()], 13)
     assert text.startswith("📊 ۱۳ نتیجه · صفحهٔ ۲ از ۳")
+
+
+def test_results_text_summary_hides_caption_and_hint():
+    text = glh._results_text("بوف کور", 0, [hit()], 13, page_size=3, summary=True)
+    assert text.startswith("📊 ۱۳ نتیجه · صفحهٔ ۱ از ۵")
+    assert "بوف کور.pdf" in text
+    assert "شاهکار هدایت" not in text
+    assert texts.GL_OWNER_HINT not in text
+
+
+def test_results_text_full_keeps_caption_and_hint():
+    text = glh._results_text("بوف کور", 0, [hit()], 13)
+    assert "شاهکار هدایت" in text
+    assert texts.GL_OWNER_HINT in text
+
+
+def test_results_text_full_separates_items_with_dashes():
+    text = glh._results_text("بوف کور", 0, [hit(52), hit(53)], 13)
+    assert text.count("\n-----\n") == 1
+    first_block, second_block = text.split("\n-----\n")
+    assert "شاهکار هدایت" in first_block
+    assert "شاهکار هدایت" in second_block
+
+
+def test_results_text_summary_has_no_item_separator():
+    text = glh._results_text(
+        "بوف کور", 0, [hit(52), hit(53)], 13, page_size=3, summary=True
+    )
+    assert "-----" not in text
+
+
+def test_summary_search_uses_limit_3_and_clean_list(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(results_format="summary"))
+    search = AsyncMock(return_value=SearchResult([hit()], True, 13))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف کور")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    assert search.await_args.kwargs["limit"] == 3
+    text = replies.await_args.args[0]
+    assert text.startswith("📊 ۱۳ نتیجه · صفحهٔ ۱ از ۵")
+    assert "شاهکار هدایت" not in text
+    assert texts.GL_OWNER_HINT not in text
+    markup = replies.await_args.kwargs["reply_markup"]
+    callbacks = {
+        b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data
+    }
+    assert "gl:p:42:3" in callbacks
+
+
+def test_full_search_keeps_limit_6_and_hint(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch)
+    search = AsyncMock(return_value=SearchResult([hit()], True, 13))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف کور")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    assert search.await_args.kwargs["limit"] == 6
+    text = replies.await_args.args[0]
+    assert text.startswith("📊 ۱۳ نتیجه · صفحهٔ ۱ از ۳")
+    assert "شاهکار هدایت" in text
+    assert texts.GL_OWNER_HINT in text
+
+
+def test_config_keyboard_marks_results_format():
+    summary_kb = keyboards.group_librarian_config_kb(
+        enabled=True, detection_mode="command", rate_profile="calm",
+        topic_mode="all", is_forum=False, results_format="summary",
+    )
+    labels = {b.callback_data: b.text for row in summary_kb.inline_keyboard for b in row}
+    assert labels["glcfg:fmt:summary"].startswith("✅")
+    assert not labels["glcfg:fmt:full"].startswith("✅")
+    full_kb = keyboards.group_librarian_config_kb(
+        enabled=True, detection_mode="command", rate_profile="calm",
+        topic_mode="all", is_forum=False,
+    )
+    labels = {b.callback_data: b.text for row in full_kb.inline_keyboard for b in row}
+    assert labels["glcfg:fmt:full"].startswith("✅")
+    assert not labels["glcfg:fmt:summary"].startswith("✅")
+
+
+def test_config_results_format_handler_sets_setting(monkeypatch):
+    _patch_repo(monkeypatch, row=group_row())
+    update_settings = AsyncMock()
+    monkeypatch.setattr(glh.gl_repo, "update_settings", update_settings)
+    monkeypatch.setattr(glh.svc, "is_group_admin", AsyncMock(return_value=True))
+    monkeypatch.setattr(glh, "show", AsyncMock())
+    state = NS(get_data=AsyncMock(return_value={"librarian_group_id": GROUP_ID}))
+    callback = NS(
+        data="glcfg:fmt:summary",
+        from_user=NS(id=11),
+        message=_message("screen"),
+        answer=AsyncMock(),
+    )
+    asyncio.run(
+        glh.on_config_results_format(callback, state, _session(), NS())
+    )
+    update_settings.assert_awaited_once_with(ANY, GROUP_ID, results_format="summary")
+
+
+def test_config_results_format_handler_rejects_unknown(monkeypatch):
+    _patch_repo(monkeypatch, row=group_row())
+    update_settings = AsyncMock()
+    monkeypatch.setattr(glh.gl_repo, "update_settings", update_settings)
+    state = NS(get_data=AsyncMock(return_value={"librarian_group_id": GROUP_ID}))
+    callback = NS(
+        data="glcfg:fmt:bogus",
+        from_user=NS(id=11),
+        message=_message("screen"),
+        answer=AsyncMock(),
+    )
+    asyncio.run(
+        glh.on_config_results_format(callback, state, _session(), NS())
+    )
+    update_settings.assert_not_awaited()
+    assert callback.answer.await_args.kwargs.get("show_alert") is True
 
 
 def test_search_page_header_on_first_page(bot_dispatcher, telegram, monkeypatch):

@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen; duplicate/rate-blocked explicit phrases in `all_messages` mode now
   answer with a short hint instead of silence. Group result pages show total
   found and page X of Y; ambient triggers also fire on replies in topics.
+  Groups can now choose the result list format in private config
+  (`glcfg:fmt:full|summary`, migration `0037`): «کامل» (default)
+  shows 6 per page with caption, file size and owner hint, with a `-----`
+  separator line between items; «خلاصه» shows a
+  title-only list, 3 per page, without caption/size/hint.
   Migration `0032` adds the six
   `librarian_*` tables;
   groups register disabled and are enabled only by a group admin.

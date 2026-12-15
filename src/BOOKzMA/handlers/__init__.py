@@ -18,6 +18,7 @@ from BOOKzMA.handlers import (
     start,
     streak,
     timezone,
+    tutorials,
     weekly,
 )
 
@@ -52,6 +53,7 @@ def get_router() -> Router:
         streak.router,
         reminders.router,
         timezone.router,
+        tutorials.router,
         weekly.router,
         insights.router,
         books.form_router,

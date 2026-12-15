@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 
 COMMANDS = [
     BotCommand(command="start", description="منوی اصلی و استریک"),
+    BotCommand(command="help", description="راهنمای کامل ربات"),
 ]
 ADMIN_COMMANDS = [
     *COMMANDS,

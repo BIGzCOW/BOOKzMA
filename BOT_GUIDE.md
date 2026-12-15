@@ -32,7 +32,7 @@ Callback payloads implemented in handlers/keyboards:
 | `catalog:open:<message_id>` / `catalog:back` | Show a catalog result or return to the last search |
 | `catalog:add:<message_id>` / `catalog:download:<message_id>` | Add a result to the personal library or copy its channel post to the user |
 | `gl:p:<session_id>:<offset>` / `gl:o:<session_id>:<message_id>` / `gl:back:<session_id>` | Group librarian (GL-01): owner-only pagination/detail inside the originating group chat and topic; detail shows only a channel-post URL button, never a copied file; unknown `gl:` payloads get an invalid-action alert |
-| `glcfg:toggle` / `glcfg:detect:<command|all_messages|every_message>` / `glcfg:rate:<calm|standard|open>` / `glcfg:topicmode:<all|selected|excluding>` | Private group-librarian configuration (group admins only, re-verified per callback) |
+| `glcfg:toggle` / `glcfg:detect:<command|all_messages|every_message>` / `glcfg:rate:<calm|standard|open>` / `glcfg:fmt:<full|summary>` / `glcfg:topicmode:<all|selected|excluding>` | Private group-librarian configuration (group admins only, re-verified per callback) |
 | `glcfg:topics:<page>` / `glcfg:topic:<thread_id>` / `glcfg:stats` / `glcfg:home` | Private config: per-topic enable/disable overrides, per-group 7/30-day stats, back to main config |
 | `glcfg:my` (More-menu reply button «📚 کتابدار گروه‌های من») / `glcfg:group:<chat_id>` | Private list of groups whose librarian the user admins (button shown only to recorded group admins), then that group's config |
 | `book:add` / `book:author_skip` | Start manual book creation or skip its optional author |

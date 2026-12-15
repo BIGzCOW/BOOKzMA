@@ -23,6 +23,7 @@ _ALLOWED_SETTING_FIELDS = {
     "detection_mode",
     "topic_mode",
     "rate_profile",
+    "results_format",
 }
 _USAGE_FIELDS = {
     "searches",

@@ -40,6 +40,8 @@ private_router.callback_query.filter(F.message.chat.type == "private")
 router.include_routers(group_router, private_router)
 
 PAGE_SIZE = 6
+SUMMARY_PAGE_SIZE = 3
+FULL_ITEM_SEPARATOR = "-----"
 MAX_OFFSET = 9_999
 PAGE_RE = re.compile(r"gl:p:(\d{1,18}):(\d{1,6})")
 OPEN_RE = re.compile(r"gl:o:(\d{1,18}):(\d{1,20})")
@@ -133,6 +135,7 @@ def _snapshot_kwargs(row: object) -> dict:
         "detection_mode": str(row.detection_mode),
         "topic_mode": str(row.topic_mode),
         "rate_profile": str(row.rate_profile),
+        "results_format": str(getattr(row, "results_format", None) or "full"),
         "bot_role": row.bot_role,
         "is_forum": bool(row.is_forum),
     }
@@ -183,36 +186,60 @@ async def _edit(message: Message, text: str, kb=None) -> bool:
         return False
 
 
-def _results_text(query: str, offset: int, hits, total_hits: int | None = None) -> str:
+def _is_summary(snapshot: object) -> bool:
+    return str(getattr(snapshot, "results_format", None) or "full") == "summary"
+
+
+def _effective_page_size(snapshot: object) -> int:
+    return SUMMARY_PAGE_SIZE if _is_summary(snapshot) else PAGE_SIZE
+
+
+def _results_text(
+    query: str,
+    offset: int,
+    hits,
+    total_hits: int | None = None,
+    *,
+    page_size: int = PAGE_SIZE,
+    summary: bool = False,
+) -> str:
     items = [
         (
             hit.file_name or "فایل بدون نام",
-            hit.caption_preview,
+            None if summary else hit.caption_preview,
             hit.media_type,
-            hit.mime_type,
-            hit.file_size,
+            None if summary else hit.mime_type,
+            None if summary else hit.file_size,
         )
         for hit in hits
     ]
-    body = texts.catalog_results(query, offset + 1, offset + len(hits), items)
+    body = texts.catalog_results(
+        query,
+        offset + 1,
+        offset + len(hits),
+        items,
+        separator=None if summary else FULL_ITEM_SEPARATOR,
+    )
     header = ""
     if total_hits is not None:
-        pages = max(1, -(-total_hits // PAGE_SIZE))
-        current = offset // PAGE_SIZE + 1
+        pages = max(1, -(-total_hits // page_size))
+        current = offset // page_size + 1
         header = (
             f"📊 {texts.fa(total_hits)} نتیجه · "
             f"صفحهٔ {texts.fa(current)} از {texts.fa(pages)}\n\n"
         )
-    return header + body + f"\n\n{texts.GL_OWNER_HINT}"
+    hint = "" if summary else f"\n\n{texts.GL_OWNER_HINT}"
+    return header + body + hint
 
 
-def _results_kb(hits, session_id: int, offset: int, has_next: bool):
+def _results_kb(hits, session_id: int, offset: int, has_next: bool, page_size: int = PAGE_SIZE):
     return keyboards.group_librarian_results_kb(
         [(hit.message_id, hit.file_name or "فایل بدون نام") for hit in hits],
         session_id,
         offset=offset,
         has_previous=offset > 0,
         has_next=has_next,
+        page_size=page_size,
     )
 
 
@@ -251,9 +278,10 @@ async def _run_search(
     thread_id = _forum_thread(trigger, snapshot)
     if thread_id is not None:
         await gl_repo.observe_topic(session, chat_id, thread_id)
+    page_size = _effective_page_size(snapshot)
     try:
         result = await book_catalog.search(
-            session, query, offset=0, limit=PAGE_SIZE, meilisearch=catalog_search
+            session, query, offset=0, limit=page_size, meilisearch=catalog_search
         )
         hits, has_next = result
         total_hits = getattr(result, "total_hits", None)
@@ -305,8 +333,10 @@ async def _run_search(
     )
     await _reply(
         trigger,
-        _results_text(query, 0, hits, total_hits),
-        _results_kb(hits, search_session.id, 0, has_next),
+        _results_text(
+            query, 0, hits, total_hits, page_size=page_size, summary=_is_summary(snapshot)
+        ),
+        _results_kb(hits, search_session.id, 0, has_next, page_size=page_size),
     )
 
 
@@ -712,11 +742,14 @@ async def _render_page(
     catalog_search: MeilisearchClient | None,
     row: object,
     offset: int,
+    snapshot: svc.GroupConfigSnapshot | None = None,
 ) -> None:
     message = callback.message
+    page_size = _effective_page_size(snapshot) if snapshot is not None else PAGE_SIZE
+    summary = _is_summary(snapshot) if snapshot is not None else False
     try:
         result = await book_catalog.search(
-            session, row.query, offset=offset, limit=PAGE_SIZE, meilisearch=catalog_search
+            session, row.query, offset=offset, limit=page_size, meilisearch=catalog_search
         )
         hits, has_next = result
         total_hits = getattr(result, "total_hits", None)
@@ -728,8 +761,10 @@ async def _render_page(
     await gl_repo.touch_session_offset(session, row, offset)
     await session.commit()
     if hits:
-        text = _results_text(row.query, offset, hits, total_hits)
-        kb = _results_kb(hits, row.id, offset, has_next)
+        text = _results_text(
+            row.query, offset, hits, total_hits, page_size=page_size, summary=summary
+        )
+        kb = _results_kb(hits, row.id, offset, has_next, page_size=page_size)
     else:
         text, kb = texts.CATALOG_NO_RESULTS, None
     if await _edit(message, text, kb):
@@ -756,7 +791,9 @@ async def on_gl_page(
     row, snapshot = context
     if await _callback_rate_limited(callback, session, snapshot):
         return
-    await _render_page(callback, session, settings, catalog_search, row, int(match[2]))
+    await _render_page(
+        callback, session, settings, catalog_search, row, int(match[2]), snapshot=snapshot
+    )
 
 
 @group_router.callback_query(F.data.startswith("gl:o:"))
@@ -814,7 +851,9 @@ async def on_gl_back(
     row, snapshot = context
     if await _callback_rate_limited(callback, session, snapshot):
         return
-    await _render_page(callback, session, settings, catalog_search, row, int(row.last_offset))
+    await _render_page(
+        callback, session, settings, catalog_search, row, int(row.last_offset), snapshot=snapshot
+    )
 
 
 @group_router.callback_query(F.data.startswith("gl:"))
@@ -838,6 +877,7 @@ async def _render_config(event, session: AsyncSession, row: object) -> None:
         rate_profile=str(row.rate_profile),
         topic_mode=str(row.topic_mode),
         is_forum=bool(row.is_forum),
+        results_format=str(getattr(row, "results_format", None) or "full"),
     )
     await show(event, text, kb)
 
@@ -948,6 +988,19 @@ async def on_config_rate(
         await _safe_answer(callback, texts.INVALID_ACTION, show_alert=True)
         return
     await _config_mutate(callback, state, session, bot, rate_profile=profile)
+
+
+@private_router.callback_query(
+    F.data.startswith("glcfg:fmt:"), flags={"book_form_input": True}
+)
+async def on_config_results_format(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, bot: Bot
+) -> None:
+    fmt = (callback.data or "").removeprefix("glcfg:fmt:")
+    if fmt not in ("full", "summary"):
+        await _safe_answer(callback, texts.INVALID_ACTION, show_alert=True)
+        return
+    await _config_mutate(callback, state, session, bot, results_format=fmt)
 
 
 @private_router.callback_query(

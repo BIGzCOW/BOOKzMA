@@ -56,4 +56,4 @@ def test_polling_does_not_override_uvicorn_signal_handlers(monkeypatch):
 
 
 def test_user_command_menu_exposes_only_start():
-    assert [command.command for command in bot_module.COMMANDS] == ["start"]
+    assert [command.command for command in bot_module.COMMANDS] == ["start", "help"]

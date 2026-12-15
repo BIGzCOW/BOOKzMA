@@ -179,6 +179,7 @@ def more_menu_kb(is_admin: bool = False, show_librarian: bool = False) -> ReplyK
         [KeyboardButton(text="🪥 مسباک"), KeyboardButton(text="📊 خلاصهٔ هفتگی")],
         [KeyboardButton(text=f"📊 {texts.INSIGHTS}"), KeyboardButton(text="🏅 لیدربورد")],
         [KeyboardButton(text="💬 پشتیبانی"), KeyboardButton(text="💚 حمایت از پروژه")],
+        [KeyboardButton(text=f"📚 {texts.TUTORIALS_LABEL}")],
     ]
     if show_librarian:
         rows.append([KeyboardButton(text="📚 کتابدار گروه‌های من")])
@@ -1090,6 +1091,7 @@ def group_librarian_results_kb(
     offset: int,
     has_previous: bool,
     has_next: bool,
+    page_size: int = 6,
 ) -> InlineKeyboardMarkup:
     rows = [
         [
@@ -1102,9 +1104,9 @@ def group_librarian_results_kb(
     ]
     pagination = []
     if has_previous:
-        pagination.append(_btn("قبلی", f"gl:p:{session_id}:{max(0, offset - 6)}"))
+        pagination.append(_btn("قبلی", f"gl:p:{session_id}:{max(0, offset - page_size)}"))
     if has_next:
-        pagination.append(_btn("بعدی", f"gl:p:{session_id}:{offset + 6}"))
+        pagination.append(_btn("بعدی", f"gl:p:{session_id}:{offset + page_size}"))
     if pagination:
         rows.append(pagination)
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1130,7 +1132,13 @@ def _marked(label: str, current: bool) -> str:
 
 
 def group_librarian_config_kb(
-    *, enabled: bool, detection_mode: str, rate_profile: str, topic_mode: str, is_forum: bool
+    *,
+    enabled: bool,
+    detection_mode: str,
+    rate_profile: str,
+    topic_mode: str,
+    is_forum: bool,
+    results_format: str = "full",
 ) -> InlineKeyboardMarkup:
     rows = [
         [_btn("🟢 روشن‌کردن کتابدار" if not enabled else "🔴 خاموش‌کردن کتابدار", "glcfg:toggle")],
@@ -1161,6 +1169,13 @@ def group_librarian_config_kb(
                 f"glcfg:rate:{name}",
             )
             for name in ("calm", "standard", "open")
+        ],
+        [
+            _btn(
+                _marked(texts.GL_RESULTS_FORMAT_LABELS[name], results_format == name),
+                f"glcfg:fmt:{name}",
+            )
+            for name in ("full", "summary")
         ],
     ]
     if is_forum:
@@ -1218,4 +1233,67 @@ def group_librarian_my_groups_kb(
         label = (title or f"گروه {fa(chat_id)}").replace("\n", " ").strip()[:30]
         state = "فعال" if enabled else "غیرفعال"
         rows.append([_btn(f"📚 {label} — {state}", f"glcfg:group:{chat_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+# --- Tutorials ---
+def tutorials_menu_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("🔍 چطور کتاب پیدا کنم؟", "tutorial:cat:finding_books")],
+        [_btn("📂 مشکلات دریافت کتاب", "tutorial:cat:file_issues")],
+        [_btn("🤖 کار با ربات", "tutorial:cat:bot_usage")],
+        [_btn("📖 آشنایی با کتابخانه", "tutorial:cat:library_intro")],
+        [_btn("🔗 لینک‌های مهم مجموعه", "tutorial:cat:important_links")],
+        [_btn("🏠 منوی اصلی", "home")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def tutorial_back_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_btn("🔙 بازگشت به آموزش‌ها", "tutorial:menu")],
+            [_btn("🏠 منوی اصلی", "home")],
+        ]
+    )
+
+
+def finding_books_menu_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("🔍 جستجو در کانال کتابخانه", "tutorial:channel_search")],
+        [_btn("🎯 راهنمای جستجوی بهینه", "tutorial:optimal_search")],
+        [_btn("🔎 جستجوی این‌لاین (هر چتی)", "tutorial:inline_search")],
+        [_btn("👥 جستجو در گروه (کتابدار)", "tutorial:group_search")],
+        [_btn("🔙 بازگشت به آموزش‌ها", "tutorial:menu")],
+        [_btn("🏠 منوی اصلی", "home")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def file_issues_menu_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("📂 باز نشدن فایل‌ها و فرمت‌ها", "tutorial:file_issues_content")],
+        [_btn("🔐 فایل‌های پسوورد‌دار", "tutorial:password_files_content")],
+        [_btn("🔙 بازگشت به آموزش‌ها", "tutorial:menu")],
+        [_btn("🏠 منوی اصلی", "home")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def bot_usage_menu_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("🤖 نحوه استفاده از ربات", "tutorial:bot_usage_content")],
+        [_btn("➕ اضافه کردن ربات به گروه", "tutorial:add_to_group_content")],
+        [_btn("🔙 بازگشت به آموزش‌ها", "tutorial:menu")],
+        [_btn("🏠 منوی اصلی", "home")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def library_intro_menu_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("📖 معرفی کتابخانه مرجع", "tutorial:channel_intro_content")],
+        [_btn("🔙 بازگشت به آموزش‌ها", "tutorial:menu")],
+        [_btn("🏠 منوی اصلی", "home")],
+    ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
