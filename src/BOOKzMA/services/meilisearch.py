@@ -9,6 +9,19 @@ import httpx
 
 MAX_TOTAL_HITS = 10_000
 
+
+class SearchResult(tuple):
+    """A ``(hits, has_next)`` pair that also carries the estimated total."""
+
+    total_hits: int
+
+    def __new__(
+        cls, hits: list[dict[str, Any]], has_next: bool, total_hits: int
+    ) -> "SearchResult":
+        self = super().__new__(cls, (hits, has_next))
+        self.total_hits = total_hits
+        return self
+
 MEILISEARCH_INDEX_SETTINGS: dict[str, Any] = {
     "searchableAttributes": ["title", "file_name", "caption"],
     "displayedAttributes": [
@@ -119,7 +132,7 @@ class MeilisearchClient:
         if offset < 0 or limit < 1:
             raise ValueError("offset must be non-negative and limit must be positive")
         if offset >= MAX_TOTAL_HITS:
-            return [], False
+            return SearchResult([], False, offset)
         limit = min(limit, MAX_TOTAL_HITS - offset)
         payload = await self._request(
             "POST",
@@ -138,7 +151,7 @@ class MeilisearchClient:
         estimated_total = payload.get("estimatedTotalHits", offset + len(hits))
         if not isinstance(estimated_total, int):
             estimated_total = offset + len(hits)
-        return hits, offset + len(hits) < estimated_total
+        return SearchResult(hits, offset + len(hits) < estimated_total, estimated_total)
 
     async def index_stats(self) -> dict[str, Any]:
         return await self._request("GET", f"/indexes/{self._index_path}/stats")

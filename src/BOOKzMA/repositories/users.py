@@ -56,6 +56,12 @@ async def delete_account(session: AsyncSession, user_id: int, reason: str | None
         .on_conflict_do_nothing(index_elements=["user_id"])
     )
     result = await session.execute(delete(User).where(User.id == user_id))
+    from BOOKzMA.repositories import group_librarian as librarian_repo
+
+    await librarian_repo.delete_user_librarian_data(session, user_id)
+    from BOOKzMA.services.group_librarian import evict_user_admin_cache
+
+    evict_user_admin_cache(user_id)
     return result.rowcount == 1
 
 

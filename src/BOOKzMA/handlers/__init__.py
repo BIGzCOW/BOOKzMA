@@ -7,6 +7,7 @@ from BOOKzMA.handlers import (
     books,
     buddy,
     catalog,
+    group_librarian,
     insights,
     onboarding,
     mesbak,
@@ -32,11 +33,13 @@ def get_router() -> Router:
         | account.ACCOUNT_FORM_STATES
         | reminders.REMINDER_FORM_STATES
         | mesbak.MESBAK_FORM_STATES
+        | group_librarian.CONFIG_FORM_STATES
         | frozenset(state.state for state in social_reading.SocialReadingNote.__all_states__)
     )
     router.message.middleware(book_navigation)
     router.callback_query.middleware(book_navigation)
     router.include_routers(
+        group_librarian.router,
         start.router,
         books.router,
         catalog.router,

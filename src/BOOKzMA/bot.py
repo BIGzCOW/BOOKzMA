@@ -9,6 +9,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 from aiogram.types import (
     BotCommand,
+    BotCommandScopeAllGroupChats,
     BotCommandScopeChat,
     MenuButtonCommands,
 )
@@ -34,6 +35,10 @@ COMMANDS = [
 ADMIN_COMMANDS = [
     *COMMANDS,
     BotCommand(command="admin", description="مدیریت ربات"),
+]
+GROUP_COMMANDS = [
+    BotCommand(command="search", description="جست‌وجوی کتاب در گروه"),
+    BotCommand(command="bookzma", description="تنظیمات کتابدار گروه"),
 ]
 
 
@@ -104,6 +109,12 @@ async def start_bot(
         await bot.set_my_commands(COMMANDS)
         for admin_id in settings.admin_ids:
             await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=admin_id))
+        try:
+            await bot.set_my_commands(
+                GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats()
+            )
+        except Exception as exc:
+            log.warning("group set_my_commands failed (%s), continuing", type(exc).__name__)
         await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
     except TelegramAPIError as exc:
         log.warning("set_my_commands failed (%s), continuing", type(exc).__name__)

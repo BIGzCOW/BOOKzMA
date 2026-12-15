@@ -173,13 +173,15 @@ def profile_settings_menu_kb() -> ReplyKeyboardMarkup:
     )
 
 
-def more_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
+def more_menu_kb(is_admin: bool = False, show_librarian: bool = False) -> ReplyKeyboardMarkup:
     rows = [
         [KeyboardButton(text="👤 پروفایل"), KeyboardButton(text="🤝 رفیق مطالعه")],
         [KeyboardButton(text="🪥 مسباک"), KeyboardButton(text="📊 خلاصهٔ هفتگی")],
         [KeyboardButton(text=f"📊 {texts.INSIGHTS}"), KeyboardButton(text="🏅 لیدربورد")],
         [KeyboardButton(text="💬 پشتیبانی"), KeyboardButton(text="💚 حمایت از پروژه")],
     ]
+    if show_librarian:
+        rows.append([KeyboardButton(text="📚 کتابدار گروه‌های من")])
     if is_admin:
         rows.append([KeyboardButton(text="⚙️ مدیریت ربات")])
     rows.append([KeyboardButton(text=f"🏠 {texts.HOME_LABEL}")])
@@ -1080,3 +1082,140 @@ def social_readers_kb(book_id: int) -> InlineKeyboardMarkup:
             [_btn("🔙 برگشت به کتاب", f"book:open:{book_id}")],
         ]
     )
+
+def group_librarian_results_kb(
+    items: list[tuple[int, str]],
+    session_id: int,
+    *,
+    offset: int,
+    has_previous: bool,
+    has_next: bool,
+) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            _btn(
+                f"📚 {fa(index)}. {strip_channel_handles(file_name)[:35]}",
+                f"gl:o:{session_id}:{message_id}",
+            )
+        ]
+        for index, (message_id, file_name) in enumerate(items, start=offset + 1)
+    ]
+    pagination = []
+    if has_previous:
+        pagination.append(_btn("قبلی", f"gl:p:{session_id}:{max(0, offset - 6)}"))
+    if has_next:
+        pagination.append(_btn("بعدی", f"gl:p:{session_id}:{offset + 6}"))
+    if pagination:
+        rows.append(pagination)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def group_librarian_detail_kb(channel_url: str, session_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_link_btn("🔗 دیدن پست کانال", channel_url)],
+            [_btn("🔙 نتیجه‌های جست‌وجو", f"gl:back:{session_id}")],
+        ]
+    )
+
+
+def group_librarian_link_kb(url: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_link_btn("⚙️ تنظیمات کتابدار در چت خصوصی", url)]]
+    )
+
+
+def _marked(label: str, current: bool) -> str:
+    return f"✅ {label}" if current else label
+
+
+def group_librarian_config_kb(
+    *, enabled: bool, detection_mode: str, rate_profile: str, topic_mode: str, is_forum: bool
+) -> InlineKeyboardMarkup:
+    rows = [
+        [_btn("🟢 روشن‌کردن کتابدار" if not enabled else "🔴 خاموش‌کردن کتابدار", "glcfg:toggle")],
+        [
+            _btn(
+                _marked(texts.GL_DETECTION_LABELS["command"], detection_mode == "command"),
+                "glcfg:detect:command",
+            ),
+            _btn(
+                _marked(
+                    texts.GL_DETECTION_LABELS["all_messages"], detection_mode == "all_messages"
+                ),
+                "glcfg:detect:all_messages",
+            ),
+        ],
+        [
+            _btn(
+                _marked(
+                    texts.GL_DETECTION_LABELS["every_message"],
+                    detection_mode == "every_message",
+                ),
+                "glcfg:detect:every_message",
+            )
+        ],
+        [
+            _btn(
+                _marked(texts.GL_RATE_PROFILE_LABELS[name], rate_profile == name),
+                f"glcfg:rate:{name}",
+            )
+            for name in ("calm", "standard", "open")
+        ],
+    ]
+    if is_forum:
+        rows.append(
+            [
+                _btn(
+                    _marked(texts.GL_TOPIC_MODE_LABELS[name], topic_mode == name),
+                    f"glcfg:topicmode:{name}",
+                )
+                for name in ("all", "selected", "excluding")
+            ]
+        )
+        rows.append([_btn("🧵 تاپیک‌ها", "glcfg:topics:0")])
+    rows.append([_btn("📊 آمار گروه", "glcfg:stats")])
+    rows.append([_btn("🏠 منوی اصلی", "home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def group_librarian_topics_kb(
+    topics: list[tuple[int, str | None, bool | None, bool]], *, page: int, total_pages: int
+) -> InlineKeyboardMarkup:
+    rows = []
+    for thread_id, name, override, is_closed in topics:
+        label = name or ("جنرال" if thread_id == 1 else f"تاپیک {fa(thread_id)}")
+        label = label[:28]
+        state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض"
+        if is_closed:
+            state += " · بسته"
+        rows.append([_btn(f"{label} — {state}", f"glcfg:topic:{thread_id}")])
+    pagination = []
+    if page > 0:
+        pagination.append(_btn("قبلی", f"glcfg:topics:{page - 1}"))
+    if page + 1 < total_pages:
+        pagination.append(_btn("بعدی", f"glcfg:topics:{page + 1}"))
+    if pagination:
+        rows.append(pagination)
+    rows.append([_btn("🔙 برگشت به تنظیمات", "glcfg:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def group_librarian_stats_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_btn("🔙 برگشت به تنظیمات", "glcfg:home")]]
+    )
+
+
+LIBRARIAN_MY_GROUPS_LABEL = "📚 کتابدار گروه‌های من"
+
+
+def group_librarian_my_groups_kb(
+    groups: list[tuple[int, str | None, bool]],
+) -> InlineKeyboardMarkup:
+    rows = []
+    for chat_id, title, enabled in groups:
+        label = (title or f"گروه {fa(chat_id)}").replace("\n", " ").strip()[:30]
+        state = "فعال" if enabled else "غیرفعال"
+        rows.append([_btn(f"📚 {label} — {state}", f"glcfg:group:{chat_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

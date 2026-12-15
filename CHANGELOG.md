@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Group librarian (GL-01, D-15): opt-in per-group `/search`/`/librarian` over the shared
+  Meilisearch catalog with owner-only DB-backed pagination, link-only book detail (no file
+  copies into groups), explicit-intent natural-phrase detection (`all_messages` mode), per-group rate profiles,
+  the `/bookzma` group command with welcome message, an `every_message` detection mode,
+  natural-phrase unwrapping in `/search`, a bounded `open` profile and a More-menu entry
+  for verified group admins (migrations `0033`/`0034`),
+  forum topic policies, private `glcfg_` deep-link configuration for group admins, and
+  admin-dashboard librarian KPIs. Migration `0036` restores the three detection modes
+  (`command`/`all_messages`/`every_message`) after the merged two-mode logic (`0035`)
+  failed in real group use. Topic capture now activates the topic and also works in the
+  General topic, which follows the same topic policy as other topics (fixing
+  `every_message` in selected topics); the `all_messages` mode is labeled
+  «دستور + عبارت‌های آماده». Thread-less forum messages are treated as General
+  (thread 1), so capture works in General and it is always listed in the topics
+  screen; duplicate/rate-blocked explicit phrases in `all_messages` mode now
+  answer with a short hint instead of silence. Group result pages show total
+  found and page X of Y; ambient triggers also fire on replies in topics.
+  Migration `0032` adds the six
+  `librarian_*` tables;
+  groups register disabled and are enabled only by a group admin.
 - `CHANGELOG.md` at repo root to track stabilization and Reading Insights work.
 - Secret-scanning hook (`gitleaks` v8.21.2) in `.pre-commit-config.yaml` (F-12).
 - Spec `docs/specs/reading-insights-sharing.md` covering Reading Insights & Sharing

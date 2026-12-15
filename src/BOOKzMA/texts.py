@@ -839,7 +839,11 @@ def freeze_gift_result(
     )
 
 
-def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> str:
+def admin_dashboard(
+    stats: dict[str, int],
+    series: list[tuple[object, int]],
+    group_top: list[tuple[str | None, int]] | None = None,
+) -> str:
     maximum = max((count for _, count in series), default=0)
     chart = []
     for day, count in series:
@@ -877,6 +881,17 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         f"{fa(stats['catalog_results_shown_7d'])} / "
         f"{fa(stats['catalog_empty_searches_7d'])}",
         f"📚 افزوده به کتابخانه: {fa(stats['catalog_books_added_7d'])}",
+        "",
+        "━━━ <b>کتابدار گروه‌ها</b> ━━━",
+        f"📚 گروه فعال / کاربران یکتا ۷روزه: {fa(stats.get('librarian_groups_enabled', 0))} / "
+        f"{fa(stats.get('librarian_unique_users_7d', 0))}",
+        f"🔎 جست‌وجو ۷/۳۰ روزه: {fa(stats.get('librarian_searches_7d', 0))} / "
+        f"{fa(stats.get('librarian_searches_30d', 0))}",
+        f"📄 با نتیجه/بی‌نتیجه/خطا ۷روزه: "
+        f"{fa(stats.get('librarian_with_results_7d', 0))} / "
+        f"{fa(stats.get('librarian_empty_7d', 0))} / {fa(stats.get('librarian_errors_7d', 0))}",
+        f"📖 انتخاب کتاب/مسدودشده ۷روزه: {fa(stats.get('librarian_book_selections_7d', 0))} / "
+        f"{fa(stats.get('librarian_blocked_7d', 0))}",
         "",
         "━━━ <b>جست‌وجوی این‌لاین</b> ━━━",
         f"🔍 ۷/۳۰ روزه: {fa(stats['catalog_inline_searches_7d'])} / "
@@ -923,6 +938,11 @@ def admin_dashboard(stats: dict[str, int], series: list[tuple[object, int]]) -> 
         "━━━ <b>فعالیت ۷ روز اخیر</b> ━━━",
     ]
     lines.extend(chart)
+    if group_top:
+        lines.extend(["", "━━━ <b>پرکاربردترین گروه‌ها (۷ روزه)</b> ━━━"])
+        for title, searches in group_top:
+            label = escape(title) if title else "گروه بدون نام"
+            lines.append(f"• {label}: {fa(searches)} جست‌وجو")
     return "\n".join(lines)
 
 
@@ -1177,3 +1197,169 @@ def social_reader_name(name: str | None, pages_read: int, today: bool) -> str:
     activity = "امروز خوانده" if today else "این هفته فعال بوده"
     progress = f" — {pages_read} صفحه" if pages_read else ""
     return f"📖 {display}\n{activity}{progress}"
+
+GL_DISABLED = "📚 کتابدار در این گروه فعال نیست. ادمین گروه با /bookzma می‌تونه فعالش کنه."
+GL_TOPIC_DISABLED = "📚 کتابدار در این تاپیک فعال نیست."
+GL_OWNER_ONLY = "فقط کسی که این جست‌وجو را شروع کرده می‌تونه از این دکمه‌ها استفاده کنه."
+GL_OWNER_HINT = "🔒 دکمه‌ها فقط برای کسی فعالن که این جست‌وجو را شروع کرده."
+GL_MESSAGE_GONE = "این پیام دیگه در دسترس نیست؛ یک جست‌وجوی تازه انجام بده."
+GL_SESSION_EXPIRED = "⏰ این نتیجه‌ها منقضی شده‌اند. یک جست‌وجوی تازه انجام بده."
+GL_RATE_LIMITED = "کمی آروم‌تر 🙂 چند لحظهٔ دیگه دوباره امتحان کن."
+GL_DUPE_HINT = "همین عبارت را تازه جست‌وجو کردم؛ کمی صبر کن."
+GL_NOT_ADMIN = "⚙️ فقط ادمین‌های گروه می‌تونن کتابدار را تنظیم کنن."
+GL_CONFIG_LINK_EXPIRED = (
+    "🔗 این لینک تنظیمات منقضی یا قبلاً استفاده شده. از داخل گروه با /bookzma لینک تازه بگیر."
+)
+GL_CAPTURE_OK = "✅ این تاپیک فعال شد و به فهرست کتابدار اضافه شد."
+GL_CAPTURE_HINT = "برای ثبت تاپیک، /bookzma capture را داخل همان تاپیک اجرا کن."
+GL_WELCOME = (
+    "📚 سلام! من کتابدار این گروه‌ام و می‌تونم بین کتاب‌های کانال جست‌وجو کنم.\n"
+    "\n"
+    "🔎 جست‌وجو: <code>/search بوف کور</code>\n"
+    "⚙️ تنظیمات (فقط ادمین گروه): <code>/bookzma</code>\n"
+    "🧵 فعال‌کردن تاپیک (فقط ادمین، داخل تاپیک): <code>/bookzma capture</code>\n"
+    "\n"
+    "کتابدار اول غیرفعاله؛ ادمین گروه با /bookzma روشنش می‌کنه."
+)
+GL_HELP_SECTION = (
+    "📖 <b>راهنمای فرمان‌ها</b>\n"
+    "• <code>/search &lt;نام کتاب&gt;</code> — جست‌وجو در گروه\n"
+    "• <code>/bookzma</code> — نمایش وضعیت و لینک تنظیمات (فقط ادمین)\n"
+    "• <code>/bookzma capture</code> — فعال‌کردن همین تاپیک (فقط ادمین)\n"
+    "\n"
+    "• «فقط با دستور /search»: فقط پیام /search جواب می‌گیره؛ جملهٔ عادی نه.\n"
+    "• «دستور + عبارت‌های آماده»: /search + جملهٔ آماده مثل «کتاب بوف کور رو دارید؟» و "
+    "«کسی بوف کور رو داره؟»؛ پیام عادی جواب نمی‌گیره.\n"
+    "• «هر پیام یک جست‌وجو»: هر پیام کوتاه (حداکثر ۸۰ نویسه) یک جست‌وجوست؛ "
+    "در فروم فقط در تاپیک فعال، در گروه ساده در همهٔ گروه.\n"
+    "• تاپیک جنرال هم مثل بقیه با capture فعال و از تنظیمات تاپیک‌ها خاموش می‌شه."
+)
+GL_PRIVACY_WARNING = (
+    "⚠️ حالت‌های عبارت آماده و هرپیام: بدون خاموش‌کردن Privacy Mode در بات‌فادر "
+    "یا ادمین‌کردن ربات در گروه، بیشتر پیام‌های عادی به دست ربات نمی‌رسن."
+)
+GL_DETECTION_LABELS = {
+    "command": "فقط با دستور /search",
+    "all_messages": "دستور + عبارت‌های آماده",
+    "every_message": "هر پیام یک جست‌وجو",
+}
+GL_TOPIC_MODE_LABELS = {
+    "all": "همهٔ تاپیک‌ها",
+    "selected": "فقط تاپیک‌های انتخابی",
+    "excluding": "همه جز استثناها",
+}
+GL_RATE_PROFILE_LABELS = {"calm": "آرام", "standard": "معمولی", "open": "باز"}
+GL_BOT_ROLE_LABELS = {
+    "creator": "سازندهٔ گروه",
+    "administrator": "ادمین",
+    "member": "عضو عادی",
+    "restricted": "محدود",
+}
+
+
+def group_librarian_status(
+    *,
+    title: str | None,
+    enabled: bool,
+    lifecycle_status: str,
+    detection_mode: str,
+    topic_mode: str,
+    rate_profile: str,
+    bot_role: str | None,
+    is_forum: bool,
+    known_topics: int,
+) -> str:
+    state = "فعال" if enabled and lifecycle_status == "present" else "غیرفعال"
+    lines = ["📚 <b>کتابدار گروه</b>"]
+    if title:
+        lines.append(f"گروه: <b>{escape(title)}</b>")
+    lines.append(f"وضعیت: {state}")
+    lines.append(f"حالت تشخیص: {GL_DETECTION_LABELS.get(detection_mode, detection_mode)}")
+    if is_forum:
+        lines.append(
+            f"تاپیک‌ها: {GL_TOPIC_MODE_LABELS.get(topic_mode, topic_mode)} · "
+            f"{fa(known_topics)} تاپیک شناخته‌شده"
+        )
+    lines.append(f"سرعت مجاز: {GL_RATE_PROFILE_LABELS.get(rate_profile, rate_profile)}")
+    if detection_mode != "command" and bot_role not in ("administrator", "creator"):
+        lines.append(GL_PRIVACY_WARNING)
+    return "\n".join(lines)
+
+
+def group_librarian_config(
+    *,
+    title: str | None,
+    enabled: bool,
+    lifecycle_status: str,
+    detection_mode: str,
+    topic_mode: str,
+    rate_profile: str,
+    bot_role: str | None,
+    is_forum: bool,
+    known_topics: int,
+) -> str:
+    body = group_librarian_status(
+        title=title,
+        enabled=enabled,
+        lifecycle_status=lifecycle_status,
+        detection_mode=detection_mode,
+        topic_mode=topic_mode,
+        rate_profile=rate_profile,
+        bot_role=bot_role,
+        is_forum=is_forum,
+        known_topics=known_topics,
+    )
+    role = GL_BOT_ROLE_LABELS.get(bot_role or "", "نامشخص")
+    lines = [
+        "⚙️ <b>تنظیمات کتابدار گروه</b>",
+        "",
+        body,
+        f"نقش ربات در گروه: {role}",
+        "فایل‌ها در گروه ارسال نمی‌شوند؛ لینک پست کانال نمایش داده می‌شود.",
+        "",
+        GL_HELP_SECTION,
+    ]
+    return "\n".join(lines)
+
+
+def group_librarian_topics(
+    topics: list[tuple[int, str | None, bool | None, bool]],
+) -> str:
+    lines = ["🧵 <b>تاپیک‌های شناخته‌شده</b>", ""]
+    if not topics:
+        lines.append("هنوز تاپیکی شناخته نشده. داخل یک تاپیک /bookzma capture را اجرا کن.")
+        return "\n".join(lines)
+    for thread_id, name, override, is_closed in topics:
+        if name:
+            label = escape(name)
+        elif thread_id == 1:
+            label = "جنرال"
+        else:
+            label = f"تاپیک {fa(thread_id)}"
+        state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض گروه"
+        closed = " · بسته" if is_closed else ""
+        lines.append(f"• {label}: {state}{closed}")
+    lines.append("")
+    lines.append("با دکمه‌ها وضعیت هر تاپیک بین فعال/غیرفعال/پیش‌فرض گروه می‌چرخد.")
+    return "\n".join(lines)
+
+
+def group_librarian_stats(stats: dict[str, int], top_books: list[tuple[str, int]]) -> str:
+    lines = [
+        "📊 <b>آمار کتابدار این گروه</b>",
+        "",
+        f"جست‌وجو در ۷/۳۰ روز اخیر: {fa(stats.get('searches_7d', 0))} / "
+        f"{fa(stats.get('searches_30d', 0))}",
+        f"با نتیجه/بی‌نتیجه/خطا (۷ روزه): {fa(stats.get('searches_with_results_7d', 0))} / "
+        f"{fa(stats.get('empty_searches_7d', 0))} / {fa(stats.get('errors_7d', 0))}",
+        f"صفحه‌های نتیجه و انتخاب کتاب (۷ روزه): {fa(stats.get('result_pages_7d', 0))} / "
+        f"{fa(stats.get('book_selections_7d', 0))}",
+        f"درخواست مسدودشده (۷ روزه): {fa(stats.get('blocked_requests_7d', 0))}",
+        f"کاربران یکتای فعال ۷/۳۰ روزه: {fa(stats.get('unique_users_7d', 0))} / "
+        f"{fa(stats.get('unique_users_30d', 0))}",
+    ]
+    if top_books:
+        lines.extend(["", "پرتکرارترین کتاب‌های انتخاب‌شده:"])
+        for title, selections in top_books:
+            lines.append(f"• {escape(title[:60])} — {fa(selections)} انتخاب")
+    return "\n".join(lines)
