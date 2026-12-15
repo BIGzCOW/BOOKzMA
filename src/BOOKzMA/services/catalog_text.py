@@ -100,3 +100,20 @@ def clean_caption(value: str | None, channel_username: str) -> tuple[str, str, s
         preview += "…"
     searchable = normalize_catalog_text(display)[:CAPTION_SEARCH_LIMIT]
     return display, preview, searchable
+
+
+def channel_post_url(username: str, message_id: int) -> str:
+    return f"https://t.me/{username.lstrip('@')}/{message_id}"
+
+
+def catalog_book_title(
+    file_name: str | None, caption_preview: str | None, media_type: str | None, message_id: int
+) -> str:
+    from BOOKzMA.constants import MAX_BOOK_TITLE_LENGTH
+
+    source_name = file_name or caption_preview or f"{media_type or 'file'} {message_id}"
+    base_name = re.split(r"[/\\]", source_name)[-1].strip()
+    base_name = strip_channel_handles(base_name)
+    title = base_name.rsplit(".", 1)[0] if file_name and "." in base_name else base_name
+    title = " ".join(title.split()).strip()
+    return (title or f"{media_type or 'file'} {message_id}")[:MAX_BOOK_TITLE_LENGTH]

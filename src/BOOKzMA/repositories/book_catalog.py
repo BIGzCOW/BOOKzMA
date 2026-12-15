@@ -11,7 +11,12 @@ from BOOKzMA.db.models import (
     BookCatalogSyncState,
 )
 from BOOKzMA.services.catalog_text import normalize_catalog_text
-from BOOKzMA.services.meilisearch import MAX_TOTAL_HITS, MeilisearchClient, MeilisearchUnavailable
+from BOOKzMA.services.meilisearch import (
+    MAX_TOTAL_HITS,
+    MeilisearchClient,
+    MeilisearchUnavailable,
+    SearchResult,
+)
 
 
 @dataclass(frozen=True)
@@ -45,28 +50,34 @@ async def search(
 ) -> tuple[list[CatalogHit], bool]:
     normalized_query = normalize_catalog_text(query)[:120]
     if not normalized_query or len(normalized_query) < 2 or offset < 0 or limit < 1:
-        return [], False
+        return SearchResult([], False, 0)
     if meilisearch is None:
         raise MeilisearchUnavailable("Meilisearch is not configured")
     if offset >= MAX_TOTAL_HITS:
-        return [], False
-    hits, has_next = await meilisearch.search(
+        return SearchResult([], False, offset)
+    page = await meilisearch.search(
         normalized_query,
         offset=offset,
         limit=min(limit, MAX_TOTAL_HITS - offset),
     )
-    return [
-        CatalogHit(
-            message_id=int(hit["id"]),
-            file_name=(hit.get("display_file_name") or hit.get("file_name")),
-            caption_preview=hit.get("caption_preview"),
-            media_type=hit.get("media_type"),
-            mime_type=hit.get("mime_type"),
-            file_size=hit.get("file_size"),
-        )
-        for hit in hits
-        if isinstance(hit, dict) and isinstance(hit.get("id"), int)
-    ], has_next
+    hits, has_next = page
+    total_hits = getattr(page, "total_hits", offset + len(hits))
+    return SearchResult(
+        [
+            CatalogHit(
+                message_id=int(hit["id"]),
+                file_name=(hit.get("display_file_name") or hit.get("file_name")),
+                caption_preview=hit.get("caption_preview"),
+                media_type=hit.get("media_type"),
+                mime_type=hit.get("mime_type"),
+                file_size=hit.get("file_size"),
+            )
+            for hit in hits
+            if isinstance(hit, dict) and isinstance(hit.get("id"), int)
+        ],
+        has_next,
+        total_hits,
+    )
 
 
 async def get_entry(session: AsyncSession, message_id: int) -> BookCatalogEntry | None:

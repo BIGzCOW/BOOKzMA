@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
 from BOOKzMA.handlers.common import render_home
+from BOOKzMA.handlers.group_librarian import handle_config_deeplink
 from BOOKzMA.handlers.onboarding import start_onboarding
 from BOOKzMA.handlers.mesbak_social import (
     INVITE_PREFIX as MESBAK_INVITE_PREFIX,
@@ -20,6 +21,7 @@ from BOOKzMA.middlewares.membership import missing_channels
 from BOOKzMA.db.models import User
 from BOOKzMA.repositories import buddy as buddy_repo
 from BOOKzMA.repositories import activity, readings, users
+from BOOKzMA.repositories import group_librarian as librarian_repo
 from BOOKzMA.services.buddy_invites import INVITE_PREFIX, invite_token_hash
 from BOOKzMA.utils import local_today
 
@@ -106,6 +108,11 @@ async def cmd_start(
                     await message.answer(texts.mesbak_BUDDY_SELF)
                 else:
                     await message.answer(texts.mesbak_BUDDY_UNAVAILABLE)
+            elif bot is not None and command.args.startswith("glcfg_"):
+                if await handle_config_deeplink(
+                    message, session, state, bot, command.args
+                ):
+                    return
         if user.onboarded_at is None:
             await start_onboarding(message, session, state)
             return
@@ -147,10 +154,23 @@ async def on_menu_home(
 
 
 @router.message(F.text.in_({f"••• {texts.MORE_LABEL}", "••• بیشتر", "🧭 بیشتر", "🔙 بازگشت"}))
-async def on_more(message: Message, state: FSMContext, settings: Settings) -> None:
+async def on_more(
+    message: Message, session: AsyncSession, state: FSMContext, settings: Settings
+) -> None:
     await state.clear()
     is_admin = bool(message.from_user and message.from_user.id in settings.admin_ids)
-    await message.answer(texts.MORE_MENU, reply_markup=keyboards.more_menu_kb(is_admin))
+    show_librarian = False
+    if message.from_user is not None:
+        try:
+            show_librarian = bool(
+                await librarian_repo.list_admin_groups(session, message.from_user.id)
+            )
+        except Exception:
+            show_librarian = False
+    await message.answer(
+        texts.MORE_MENU,
+        reply_markup=keyboards.more_menu_kb(is_admin, show_librarian=show_librarian),
+    )
 
 
 @router.callback_query(F.data == "check_join")

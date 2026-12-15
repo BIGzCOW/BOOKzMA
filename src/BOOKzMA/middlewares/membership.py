@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from BOOKzMA import keyboards, texts
 from BOOKzMA.constants import REQUIRED_CHANNELS
 from BOOKzMA.repositories import activity, users
+from BOOKzMA.services.group_librarian import is_librarian_event
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +80,10 @@ class MembershipMiddleware(BaseMiddleware):
             return await handler(event, data)
         session = data.get("session")
         if isinstance(session, AsyncSession) and await users.is_deleted(session, user.id):
+            if getattr(chat, "type", None) in ("group", "supergroup"):
+                if isinstance(event, CallbackQuery):
+                    await event.answer()
+                return None
             if isinstance(event, CallbackQuery):
                 await event.answer()
                 if isinstance(event.message, Message):
@@ -90,6 +95,8 @@ class MembershipMiddleware(BaseMiddleware):
                     texts.ACCOUNT_DELETED_NOTICE, reply_markup=keyboards.restore_kb()
                 )
             return None
+        if is_librarian_event(event):
+            return await handler(event, data)
         if isinstance(event, Message) and event.text:
             command = event.text.split(maxsplit=1)[0].split("@", maxsplit=1)[0]
             if command == "/start":

@@ -816,3 +816,185 @@ class SocialReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_by: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class LibrarianGroup(Base):
+    """کتابدار گروه تلگرام؛ تنظیمات هر گروه (GL-01). ثبت‌شدن با فعال‌بودن فرق دارد."""
+
+    __tablename__ = "librarian_groups"
+    __table_args__ = (
+        CheckConstraint(
+            "chat_type IN ('group', 'supergroup')", name="ck_librarian_group_chat_type"
+        ),
+        CheckConstraint(
+            "lifecycle_status IN ('present', 'removed')", name="ck_librarian_group_lifecycle"
+        ),
+        CheckConstraint(
+            "bot_role IS NULL OR bot_role IN ('creator', 'administrator', 'member', 'restricted')",
+            name="ck_librarian_group_bot_role",
+        ),
+        CheckConstraint(
+            "detection_mode IN ('command', 'all_messages', 'every_message')",
+            name="ck_librarian_group_detection_mode",
+        ),
+        CheckConstraint(
+            "topic_mode IN ('all', 'selected', 'excluding')", name="ck_librarian_group_topic_mode"
+        ),
+        CheckConstraint(
+            "rate_profile IN ('calm', 'standard', 'open')", name="ck_librarian_group_rate_profile"
+        ),
+        CheckConstraint(
+            "results_format IN ('full', 'summary')", name="ck_librarian_group_results_format"
+        ),
+    )
+
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    chat_type: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str | None] = mapped_column(String(255))
+    is_forum: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    lifecycle_status: Mapped[str] = mapped_column(
+        String(16), default="present", server_default="present"
+    )
+    bot_role: Mapped[str | None] = mapped_column(String(16))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    detection_mode: Mapped[str] = mapped_column(
+        String(16), default="command", server_default="command"
+    )
+    topic_mode: Mapped[str] = mapped_column(
+        String(16), default="all", server_default="all"
+    )
+    rate_profile: Mapped[str] = mapped_column(
+        String(16), default="standard", server_default="standard"
+    )
+    results_format: Mapped[str] = mapped_column(
+        String(16), default="full", server_default="full"
+    )
+    config_link_hash: Mapped[str | None] = mapped_column(String(64))
+    config_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LibrarianGroupAdmin(Base):
+    """کاربری که در یک گروه کتابدار، ادمین گروه بودنش تأیید شده (برای منوی «بیشتر»)."""
+
+    __tablename__ = "librarian_group_admins"
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LibrarianGroupTopic(Base):
+    """تاپیک‌های شناخته‌شدهٔ گروه؛ override فقط وقتی پر است سیاست را عوض می‌کند."""
+
+    __tablename__ = "librarian_group_topics"
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+        primary_key=True,
+    )
+    thread_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+    enabled_override: Mapped[bool | None] = mapped_column(Boolean)
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LibrarianSearchSession(Base):
+    """نشست جست‌وجوی گروه؛ ردیف داخلی ۳۰ دقیقه‌ای برای صفحه‌بندی مالک‌محور."""
+
+    __tablename__ = "librarian_search_sessions"
+    __table_args__ = (Index("ix_librarian_sessions_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+    )
+    thread_id: Mapped[int | None] = mapped_column(BigInteger)
+    owner_user_id: Mapped[int] = mapped_column(BigInteger)
+    query: Mapped[str] = mapped_column(String(120))
+    last_offset: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LibrarianUsageDay(Base):
+    """تجمیع روزانهٔ آمار کتابدار گروه؛ invariant: searches = with_results + empty + errors."""
+
+    __tablename__ = "librarian_usage_days"
+    __table_args__ = (
+        CheckConstraint(
+            "searches >= 0 AND searches_with_results >= 0 AND empty_searches >= 0 "
+            "AND errors >= 0 AND result_pages >= 0 AND book_selections >= 0 "
+            "AND blocked_requests >= 0",
+            name="ck_librarian_usage_day_nonnegative",
+        ),
+        Index("ix_librarian_usage_days_day", "day"),
+    )
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+        primary_key=True,
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    searches: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    searches_with_results: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    empty_searches: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    errors: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    result_pages: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    book_selections: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    blocked_requests: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class LibrarianUsageUser(Base):
+    """ردیف وجودی کاربر فعال کتابدار به‌ازای گروه/روز؛ متن جست‌وجو نگه داشته نمی‌شود."""
+
+    __tablename__ = "librarian_usage_users"
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
+class LibrarianPopularBook(Base):
+    """محبوب‌ترین کتاب‌های انتخاب‌شده در هر گروه؛ بر پایهٔ انتخاب، نه متن جست‌وجو."""
+
+    __tablename__ = "librarian_popular_books"
+    __table_args__ = (
+        CheckConstraint("selections >= 0", name="ck_librarian_popular_selections"),
+    )
+
+    chat_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("librarian_groups.chat_id", ondelete="CASCADE", onupdate="CASCADE"),
+        primary_key=True,
+    )
+    catalog_message_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("book_catalog_entries.message_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    selections: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_selected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

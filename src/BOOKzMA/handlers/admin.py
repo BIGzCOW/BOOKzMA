@@ -62,7 +62,8 @@ async def show_admin(event: Message | CallbackQuery, session: AsyncSession) -> N
     today = local_today("UTC")
     stats = await analytics.dashboard(session, today)
     series = await analytics.activity_series(session, today)
-    text = texts.admin_dashboard(stats, series)
+    group_top = await analytics.top_librarian_groups(session, today)
+    text = texts.admin_dashboard(stats, series, group_top)
     await show(event, text, keyboards.admin_kb())
 
 

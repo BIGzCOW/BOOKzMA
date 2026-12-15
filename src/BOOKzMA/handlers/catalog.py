@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from BOOKzMA import keyboards, texts
 from BOOKzMA.config import Settings
-from BOOKzMA.constants import MAX_BOOK_TITLE_LENGTH
 from BOOKzMA.handlers.common import show
 from BOOKzMA.repositories import analytics, book_catalog, books as books_repo, users
 from BOOKzMA.services.catalog_text import (
+    catalog_book_title as _book_title,
+    channel_post_url as _channel_url,
     clean_caption,
     strip_channel_handles,
 )
@@ -79,21 +80,6 @@ async def _record_catalog_usage(session: AsyncSession, **increments: int) -> Non
         except Exception:
             pass
         log.warning("catalog usage metric write failed (%s)", type(error).__name__)
-
-
-def _channel_url(username: str, message_id: int) -> str:
-    return f"https://t.me/{username.lstrip('@')}/{message_id}"
-
-
-def _book_title(
-    file_name: str | None, caption_preview: str | None, media_type: str | None, message_id: int
-) -> str:
-    source_name = file_name or caption_preview or f"{media_type or 'file'} {message_id}"
-    base_name = re.split(r"[/\\]", source_name)[-1].strip()
-    base_name = strip_channel_handles(base_name)
-    title = base_name.rsplit(".", 1)[0] if file_name and "." in base_name else base_name
-    title = " ".join(title.split()).strip()
-    return (title or f"{media_type or 'file'} {message_id}")[:MAX_BOOK_TITLE_LENGTH]
 
 
 async def _search_page(

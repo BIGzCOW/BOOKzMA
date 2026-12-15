@@ -9,6 +9,10 @@ from BOOKzMA.db.models import (
     Badge,
     BuddyPair,
     CatalogUsageDay,
+    InsightUsageDay,
+    LibrarianGroup,
+    LibrarianUsageDay,
+    LibrarianUsageUser,
     MesbakEntry,
     MesbakBuddyPair,
     MesbakBuddyQueue,
@@ -341,7 +345,60 @@ async def dashboard(session: AsyncSession, today: date) -> dict[str, int]:
     deleted_total, deleted_recent = await users.deletion_counts(session, now - timedelta(days=7))
     counts["accounts_deleted"] = deleted_total
     counts["deletions_7d"] = deleted_recent
+    counts.update(await group_librarian_stats(session, today))
     return counts
+
+
+async def group_librarian_stats(session: AsyncSession, today: date) -> dict[str, int]:
+    seven_days_ago = today - timedelta(days=6)
+    thirty_days_ago = today - timedelta(days=29)
+
+    async def total(column, start: date) -> int:
+        return int(
+            await session.scalar(
+                select(func.coalesce(func.sum(column), 0)).where(
+                    LibrarianUsageDay.day.between(start, today)
+                )
+            )
+            or 0
+        )
+
+    return {
+        "librarian_groups_enabled": await session.scalar(
+            select(func.count())
+            .select_from(LibrarianGroup)
+            .where(
+                LibrarianGroup.enabled.is_(True),
+                LibrarianGroup.lifecycle_status == "present",
+            )
+        )
+        or 0,
+        "librarian_searches_7d": await total(LibrarianUsageDay.searches, seven_days_ago),
+        "librarian_searches_30d": await total(LibrarianUsageDay.searches, thirty_days_ago),
+        "librarian_with_results_7d": await total(
+            LibrarianUsageDay.searches_with_results, seven_days_ago
+        ),
+        "librarian_empty_7d": await total(LibrarianUsageDay.empty_searches, seven_days_ago),
+        "librarian_errors_7d": await total(LibrarianUsageDay.errors, seven_days_ago),
+        "librarian_book_selections_7d": await total(
+            LibrarianUsageDay.book_selections, seven_days_ago
+        ),
+        "librarian_blocked_7d": await total(LibrarianUsageDay.blocked_requests, seven_days_ago),
+        "librarian_unique_users_7d": await session.scalar(
+            select(func.count(func.distinct(LibrarianUsageUser.user_id))).where(
+                LibrarianUsageUser.day.between(seven_days_ago, today)
+            )
+        )
+        or 0,
+    }
+
+
+async def top_librarian_groups(
+    session: AsyncSession, today: date, limit: int = 5
+) -> list[tuple[str | None, int]]:
+    from BOOKzMA.repositories.group_librarian import top_groups
+
+    return await top_groups(session, today - timedelta(days=6), limit=limit)
 
 
 async def record_catalog_usage(session: AsyncSession, **increments: int) -> None:
@@ -632,7 +689,6 @@ async def upsert_insight_usage(
     prompts_sent: int = 0,
 ) -> None:
     """Upsert daily insight usage KPIs."""
-    from BOOKzMA.db.models import InsightUsageDay
     from sqlalchemy.dialects.postgresql import insert
 
     stmt = insert(InsightUsageDay).values(
