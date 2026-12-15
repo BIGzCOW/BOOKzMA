@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Help Center restructure: new 5-category tutorial system (`finding_books`, `file_issues`, `bot_usage`, `library_intro`, `important_links`) with submenus for search methods (channel, optimal, inline, group), file issues, bot usage, and library intro; `/help` command and `📚 آموزش‌ها` button now share identical entry point; long texts auto-split across messages (e.g., TUTORIAL_FINDING_BOOKS ~4893 chars → 2 messages); all existing tutorial content preserved exactly; JOIN_GATE updated to clarify channels are official not ads.
 - Group librarian (GL-01, D-15): opt-in per-group `/search`/`/librarian` over the shared
   Meilisearch catalog with owner-only DB-backed pagination, link-only book detail (no file
   copies into groups), explicit-intent natural-phrase detection (`all_messages` mode), per-group rate profiles,

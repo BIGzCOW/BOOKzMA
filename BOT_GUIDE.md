@@ -79,6 +79,21 @@ Callback payloads implemented in handlers/keyboards:
 | `account_del:go` | Final confirmation: delete the account and all of its data only after the typed confirmation state has been reached; replayed callbacks are rejected |
 | `account_del:cancel` | Cancel the deletion flow at any step and return to the profile |
 | `account_restore` | Explicit re-registration: clear the deletion tombstone and start fresh |
+| `tutorial:menu` | Open the Help Center main menu (5 categories) |
+| `tutorial:cat:finding_books` | Open «چطور کتاب پیدا کنم؟» submenu (4 search methods) |
+| `tutorial:cat:file_issues` | Open «مشکلات دریافت کتاب» submenu (file issues, password files) |
+| `tutorial:cat:bot_usage` | Open «کار با ربات» submenu (bot usage, add to group) |
+| `tutorial:cat:library_intro` | Open «آشنایی با کتابخانه» submenu (channel intro) |
+| `tutorial:cat:important_links` | Show «لینک‌های مهم مجموعه» directly |
+| `tutorial:channel_search` | Show «جستجو در کانال کتابخانه» content (long, split into 2 messages) |
+| `tutorial:optimal_search` | Show «راهنمای جستجوی بهینه» content |
+| `tutorial:inline_search` | Show «جستجوی این‌لاین» content |
+| `tutorial:group_search` | Show «جستجو در گروه (کتابدار)» content |
+| `tutorial:file_issues_content` | Show «باز نشدن فایل‌ها و فرمت‌ها» content |
+| `tutorial:password_files_content` | Show «فایل‌های پسوورد‌دار» content |
+| `tutorial:bot_usage_content` | Show «نحوه استفاده از ربات» content |
+| `tutorial:add_to_group_content` | Show «اضافه کردن ربات به گروه» content |
+| `tutorial:channel_intro_content` | Show «معرفی کتابخانه مرجع» content |
 | `buddy:invite` | Create a seven-day, one-time link for a known friend; neither user may be in the anonymous queue when pairing |
 | `buddy:join` | Join the study-buddy FIFO queue and match with the oldest waiting user inside a locked transaction |
 | `buddy:leave` | Leave the buddy queue |
@@ -117,6 +132,43 @@ Catalog books are added to the user's `user_books` with `total_pages = NULL`. Th
 Account deletion (`N-04`) is a four-step wizard started from the profile: a warning screen, a deletion-reason choice, a typed confirmation word (`حذف`), and a final button. Deletion removes the `users` row (cascading to all related tables) and inserts a `deleted_accounts` tombstone in the same transaction. The membership middleware intercepts tombstoned users before handlers run — they get a neutral start prompt (no mention of a previous account) and no activity or start is recorded for them; the `account_restore` callback clears the tombstone. The API exposes the same behavior through `DELETE /api/v1/me`, and authenticated requests for tombstoned users return 401 until they re-register via the bot.
 
 Database backup and restore (`N-05`, decision D-09): the admin panel's backup section runs `pg_dump -Fc` over TCP to the database from inside the bot container (the image installs `postgresql-client`) into `BACKUP_DIR` (`/backups` in Compose, bind-mounted from `BOOKZMA_BACKUP_DIR` on the host), keeping only `BACKUP_KEEP_LOCAL` (default 1) newest dumps named `bookzma-YYYY-MM-DD-HHMMSS.dump`. Restore is destructive: warning screen, typed confirmation word (`بازیابی`), then `pg_restore --clean --no-owner --no-acl` against the current database; a restart (`docker compose restart bot`) is recommended afterwards and stated in the completion message. Restore file names are validated against the backup-name pattern (no path traversal) and can only be selected by index from the real file listing. All backup callbacks re-check the admin allowlist server-side. Daily scheduling and Google Drive upload are host-side (`scripts/backup.py`); see [docs/BACKUP.md](docs/BACKUP.md) for the runbook.
+
+## Help Center (Tutorials)
+
+The Help Center is a structured 5-category menu accessible via `/help` command or the **📚 آموزش‌ها** button in the **بیشتر** reply keyboard submenu. Both entry points behave identically.
+
+### Structure
+
+| Category | Key | Submenu Items |
+|----------|-----|---------------|
+| 🔍 چطور کتاب پیدا کنم؟ | `finding_books` | جستجو در کانال کتابخانه، راهنمای جستجوی بهینه، جستجوی این‌لاین، جستجو در گروه (کتابدار) |
+| 📂 مشکلات دریافت کتاب | `file_issues` | باز نشدن فایل‌ها و فرمت‌ها، فایل‌های پسوورد‌دار |
+| 🤖 کار با ربات | `bot_usage` | نحوه استفاده از ربات، اضافه کردن ربات به گروه |
+| 📖 آشنایی با کتابخانه | `library_intro` | معرفی کتابخانه مرجع |
+| 🔗 لینک‌های مهم مجموعه | `important_links` | (direct content, no submenu) |
+
+### Navigation
+
+- Main menu: `tutorial:menu` callback (or `/help` command / `📚 آموزش‌ها` button)
+- Category entry: `tutorial:cat:<category_key>` callbacks
+- Content items: `tutorial:<content_key>` callbacks (e.g., `tutorial:channel_search`)
+- Back to main: `tutorial:menu` callback on **🔙 بازگشت به آموزش‌ها** button
+- Home: `home` callback on **🏠 منوی اصلی** button
+
+### Long Text Handling
+
+Content exceeding Telegram's message limit (4096 chars) is automatically split into sequential messages:
+- `tutorial:channel_search` (TUTORIAL_FINDING_BOOKS, ~4893 chars) → 2 messages
+- All other content fits in a single message
+
+The first chunk replaces the current message (edit), subsequent chunks are sent as new messages. The last chunk includes the back button keyboard.
+
+### Commands
+
+- `/help` — Opens Help Center main menu (clears FSM state)
+- `📚 آموزش‌ها` button — Same behavior as `/help` (from **بیشتر** reply keyboard)
+
+All tutorial content is preserved from the previous flat structure; only the navigation hierarchy has changed.
 
 ## HTTP API
 
