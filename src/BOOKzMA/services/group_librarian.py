@@ -123,34 +123,20 @@ def every_message_query(text: str | None) -> str | None:
 
 
 def is_librarian_event(event: object) -> bool:
-    """DB-free membership-exemption predicate for message/callback updates."""
+    """DB-free membership-exemption predicate for message/callback updates.
+
+    Channel membership is only enforced in private chats: every
+    group/supergroup event is exempt (librarian searches in any detection
+    mode, ambient messages, and service messages such as member joins),
+    plus the private ``glcfg:`` configuration callbacks.
+    """
     callback_data = getattr(event, "data", None)
     if callback_data and str(callback_data).startswith("glcfg:"):
         return True
     chat = getattr(event, "chat", None)
     if chat is None:
         chat = getattr(getattr(event, "message", None), "chat", None)
-    if getattr(chat, "type", None) not in GROUP_CHAT_TYPES:
-        return False
-    for attr in (
-        "forum_topic_created",
-        "forum_topic_edited",
-        "forum_topic_closed",
-        "forum_topic_reopened",
-        "general_forum_topic_hidden",
-        "general_forum_topic_unhidden",
-        "migrate_to_chat_id",
-    ):
-        if getattr(event, attr, None) is not None:
-            return True
-    if callback_data and str(callback_data).startswith(("gl:", "glcfg:")):
-        return True
-    text = getattr(event, "text", None)
-    if text:
-        if librarian_command(text) is not None:
-            return True
-        return detect_query(text) is not None
-    return False
+    return getattr(chat, "type", None) in GROUP_CHAT_TYPES
 
 
 # ---------------------------------------------------------------------------
