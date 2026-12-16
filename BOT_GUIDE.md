@@ -42,6 +42,7 @@ Callback payloads implemented in handlers/keyboards:
 | `book:set_pages:<id>` | Set the page count of an active catalog book that was added without one |
 | `book:archive:<id>` / `book:archive_go:<id>` | Confirm and archive an owned book without deleting its history |
 | `book:restore:<id>` | Restore an owned archived book to its previous inferred status |
+| `book:ar:<id>` / `catalog:ar:search` / `catalog:ar:p:<offset>` | (B-18, planned) Arabic-book search: separate command/mode to search Arabic titles only; inline and private chat; toggle-controlled |
 | `support:ticket` | Start a private support message; the bot forwards it to configured admins |
 | `support:category:<slug>` | Pick a category and open or continue the user's open ticket; the saved ticket category and number remain authoritative |
 | `support:continue:<ticket_id>` | Continue an open ticket; an old button on a non-open ticket is replaced with an explicit reopen action |
@@ -278,6 +279,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
@@ -328,6 +330,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
@@ -378,6 +381,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
@@ -428,6 +432,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
@@ -478,6 +483,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |
@@ -528,6 +534,7 @@ A per-process rate-limit middleware (`middlewares/rate_limit.py`, decision D-10)
 | `MEILI_EVAL_API_KEY` | Search evaluation tool | Optional separate scoped key for temporary evaluation indexes; never passed to the bot |
 | `MEILI_INDEX_NAME` | `Settings` / search client | Meilisearch index UID; defaults to `book_catalog` |
 | `MEILI_MATCHING_STRATEGY` | `Settings` / search client | `frequency` (default) or `last`; evaluated on the synthetic relevance corpus |
+| `MEILI_ARABIC_ENABLED` | `Settings` / search client | (B-18, planned) Enable Arabic-book search in inline/private chat and library groups; defaults to `false` |
 | `MEILI_TIMEOUT_SECONDS` | `Settings` / search client | HTTP timeout; defaults to 2 seconds |
 | `MEILI_MASTER_KEY` | Compose / Meilisearch only | Required in production mode and at least 16 bytes; Compose explicitly clears it in the bot container |
 | `MEILI_MAX_INDEXING_MEMORY` | Compose / Meilisearch | Maximum indexer memory; defaults to `1Gb` and should be sized to the host |

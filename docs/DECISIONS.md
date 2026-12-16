@@ -214,3 +214,4 @@ Each entry records current intent, not a claim that future work is implemented.
 - Brand tone of voice: how casual versus formal (N-07).
 - Exact policy for what a non-existent local reminder time does during DST: current implementation skips that occurrence on that date.
 - Host path for the channel SQLite directory and daily UTC sync hour.
+- Arabic-book search (B-18): separate command/mode (`/search_ar` / `book:ar:` / `catalog:ar:search`), toggle `MEILI_ARABIC_ENABLED` (default off), Arabic-language detection/separation from Persian results, inline+private+group scope, suggestion when many Arabic results appear, per-group and per-user enable/disable. Owner approval and a spec are required before implementation.
