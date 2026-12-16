@@ -1490,7 +1490,8 @@ def test_search_command_disabled_in_ready_only_mode(bot_dispatcher, telegram, mo
         )
     )
     replies.assert_awaited_once()
-    assert texts.GL_SEARCH_DISABLED_GUIDE in replies.await_args.args[0]
+    expected = texts.group_librarian_help(detection_mode="ready_only", enabled=True)
+    assert expected in replies.await_args.args[0]
     search.assert_not_awaited()
 
 

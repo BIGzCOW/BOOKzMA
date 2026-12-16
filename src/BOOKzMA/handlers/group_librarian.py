@@ -557,7 +557,12 @@ async def on_search_command(
     # In "فقط عبارت آماده" mode the /search command is disabled; guide the
     # user to ready phrases instead of running a search.
     if snapshot.detection_mode == "ready_only":
-        sent = await _reply(message, texts.GL_SEARCH_DISABLED_GUIDE)
+        sent = await _reply(
+            message,
+            texts.group_librarian_help(
+                detection_mode="ready_only", enabled=snapshot.enabled
+            ),
+        )
         if sent is not None:
             await _schedule_guide_delete(bot, message.chat.id, sent.message_id)
         return
