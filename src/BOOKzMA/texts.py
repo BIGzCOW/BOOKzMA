@@ -1226,11 +1226,50 @@ GL_CAPTURE_HINT = "برای ثبت تاپیک، /bookzma capture را داخل �
 GL_WELCOME = (
     "📚 سلام! من کتابدار این گروه‌ام و می‌تونم بین کتاب‌های کانال جست‌وجو کنم.\n"
     "\n"
-    "🔎 جست‌وجو: <code>/search بوف کور</code>\n"
-    "⚙️ تنظیمات (فقط ادمین گروه): <code>/bookzma</code>\n"
-    "🧵 فعال‌کردن تاپیک (فقط ادمین، داخل تاپیک): <code>/bookzma capture</code>\n"
+    "کتابدار این گروه غیرفعاله؛ فقط ادمین گروه می‌تونه با <code>/bookzma</code> فعالش کنه.\n"
     "\n"
-    "کتابدار اول غیرفعاله؛ ادمین گروه با /bookzma روشنش می‌کنه."
+    "🔎 چهار حالت جست‌وجو:\n"
+    "• «فقط /search»: فقط دستور /search جواب می‌ده.\n"
+    "• «دستور + عبارت آماده»: دستور و جملهٔ آماده مثل «کتاب هزار و یک شب».\n"
+    "• «فقط عبارت آماده»: جست‌وجو با جملهٔ طبیعی (پیش‌فرض گروه‌های جدید).\n"
+    "• «همه پیام‌ها»: هر پیام کوتاه یک جست‌وجوست.\n"
+    "\n"
+    "📖 راهنمای گروه: <code>/help</code> یا بنویس «کمک»."
+)
+GL_WELCOME_BACK_ACTIVE = (
+    "📚 سلام دوباره! کتابدار این گروه برگشت و تنظیمات قبلی حفظ شد.\n"
+    "کتابدار فعال است.\n"
+    "📖 راهنمای گروه: <code>/help</code> یا بنویس «کمک»."
+)
+GL_WELCOME_BACK_DISABLED = (
+    "📚 سلام دوباره! کتابدار این گروه برگشت و تنظیمات قبلی حفظ شد.\n"
+    "کتابدار غیرفعال است. ادمین گروه با <code>/bookzma</code> می‌تونه فعالش کنه.\n"
+    "📖 راهنمای گروه: <code>/help</code> یا بنویس «کمک»."
+)
+
+GL_SEARCH_EMPTY_GUIDE = (
+    "برای جست‌وجوی کتاب، اسم کتاب رو بعد از دستور بنویس:\n"
+    "<code>/search هزار و یک شب</code>"
+)
+
+GL_SEARCH_DISABLED_GUIDE = (
+    "در این گروه جست‌وجو با دستور /search انجام نمی‌شه.\n"
+    "برای جست‌وجو، بنویس:\n"
+    "• <code>کتاب هزار و یک شب</code>\n"
+    "• <code>کسی کتاب هزار و یک شب رو داره؟</code>\n"
+    "یا به پیام ربات ریپلای کنید."
+)
+
+GL_MANY_RESULTS_HINT = (
+    "نتایج جست‌وجوی این عبارت خیلی زیاده.\n"
+    "برای اینکه راحت‌تر به کتاب موردنظرت برسی، بهتره عنوان دقیق‌تر کتاب یا "
+    "نام نویسنده رو هم وارد کنی.\n"
+    "مثلاً به‌جای «تاریخ»، نام کامل کتاب یا نویسنده رو بنویس."
+)
+
+GL_WELCOME_FORUM_CAPTURE = (
+    "🧵 این گروه تاپیک‌بندی شده. برای فعال‌کردن کتابدار در هر تاپیک، "
+    "داخل همین تاپیک دستور <code>/bookzma capture</code> رو یک بار بفرستید."
 )
 GL_HELP_SECTION = (
     "📖 <b>راهنمای فرمان‌ها</b>\n"
@@ -1250,9 +1289,10 @@ GL_PRIVACY_WARNING = (
     "یا ادمین‌کردن ربات در گروه، بیشتر پیام‌های عادی به دست ربات نمی‌رسن."
 )
 GL_DETECTION_LABELS = {
-    "command": "فقط با دستور /search",
-    "all_messages": "دستور + عبارت‌های آماده",
-    "every_message": "هر پیام یک جست‌وجو",
+    "command": "فقط /search",
+    "all_messages": "دستور + عبارت آماده",
+    "ready_only": "فقط عبارت آماده",
+    "every_message": "همه پیام‌ها",
 }
 GL_TOPIC_MODE_LABELS = {
     "all": "همهٔ تاپیک‌ها",
@@ -1297,6 +1337,8 @@ def group_librarian_status(
     lines.append(
         f"فرمت نتایج: {GL_RESULTS_FORMAT_LABELS.get(results_format, results_format)}"
     )
+    lines.append("سرعت مجاز: آرام = محدودتر، معمولی = معمولی، باز = کمتر محدود.")
+    lines.append("فرمت نتایج: کامل = با کپشن و توضیحات، خلاصه = فقط لیست کتاب‌ها.")
     if detection_mode != "command" and bot_role not in ("administrator", "creator"):
         lines.append(GL_PRIVACY_WARNING)
     return "\n".join(lines)
@@ -1340,6 +1382,62 @@ def group_librarian_config(
     return "\n".join(lines)
 
 
+def group_librarian_help(
+    *,
+    detection_mode: str,
+    enabled: bool,
+) -> str:
+    """Mode-specific group help text for /help and the standalone «کمک»."""
+    if not enabled:
+        return (
+            "📚 کتابدار در این گروه فعال نیست. ادمین گروه با <code>/bookzma</code> "
+            "می‌تونه فعالش کنه.\n"
+            "بعد از فعال‌سازی، <code>/help</code> یا «کمک» راهنمای جست‌وجو را نمایش می‌ده."
+        )
+    lines = ["📖 <b>راهنمای جست‌وجوی کتاب در گروه</b>", ""]
+    if detection_mode == "command":
+        lines.extend(
+            [
+                "روش جست‌وجو: فقط دستور <code>/search</code> جواب می‌ده.",
+                "مثال: <code>/search هزار و یک شب</code>",
+                "جملهٔ عادی بدون دستور جست‌وجو نمی‌شه.",
+            ]
+        )
+    elif detection_mode == "all_messages":
+        lines.extend(
+            [
+                "روش جست‌وجو: دستور <code>/search</code> و جملهٔ آماده.",
+                "مثال: <code>/search هزار و یک شب</code>، <code>کتاب هزار و یک شب</code>، "
+                "<code>کسی کتاب ۱۹۸۴ رو داره؟</code>",
+                "هر دو روش کار می‌کنن.",
+            ]
+        )
+    elif detection_mode == "ready_only":
+        lines.extend(
+            [
+                "روش جست‌وجو: فقط جملهٔ آماده بنویس، دستور <code>/search</code> کار نمی‌کنه.",
+                "مثال: <code>کتاب هزار و یک شب</code>، <code>کسی کتاب ۱۹۸۴ رو داره؟</code>",
+                "بدون دستور، فقط نام کتاب یا جملهٔ جست‌وجو بنویس.",
+            ]
+        )
+    else:  # every_message
+        lines.extend(
+            [
+                "روش جست‌وجو: هر پیام متنی کوتاه یک جست‌وجوست.",
+                "فقط بنویس و ربات جست‌وجو می‌کنه.",
+                "مثال: <code>هزار و یک شب</code>، <code>کتاب داستایفسکی</code>",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "همینطور می‌تونید به پیام‌های ربات ریپلای کنید و درخواست جست‌وجوی جدید رو بنویسید.",
+            "<code>/bookzma</code> (فقط ادمین): نمایش وضعیت و تنظیمات کتابدار.",
+        ]
+    )
+    return "\n".join(lines)
+
+
 def group_librarian_topics(
     topics: list[tuple[int, str | None, bool | None, bool]],
 ) -> str:
@@ -1353,12 +1451,14 @@ def group_librarian_topics(
         elif thread_id == 1:
             label = "جنرال"
         else:
-            label = f"تاپیک {fa(thread_id)}"
+            label = "تاپیک (بدون نام)"
         state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض گروه"
         closed = " · بسته" if is_closed else ""
         lines.append(f"• {label}: {state}{closed}")
     lines.append("")
     lines.append("با دکمه‌ها وضعیت هر تاپیک بین فعال/غیرفعال/پیش‌فرض گروه می‌چرخد.")
+    lines.append("")
+    lines.append("اگر تاپیکی در این فهرست نیست، داخل همان تاپیک /bookzma capture را اجرا کن.")
     return "\n".join(lines)
 
 

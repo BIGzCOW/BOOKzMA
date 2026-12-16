@@ -834,7 +834,7 @@ class LibrarianGroup(Base):
             name="ck_librarian_group_bot_role",
         ),
         CheckConstraint(
-            "detection_mode IN ('command', 'all_messages', 'every_message')",
+            "detection_mode IN ('command', 'all_messages', 'ready_only', 'every_message')",
             name="ck_librarian_group_detection_mode",
         ),
         CheckConstraint(
@@ -858,7 +858,7 @@ class LibrarianGroup(Base):
     bot_role: Mapped[str | None] = mapped_column(String(16))
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     detection_mode: Mapped[str] = mapped_column(
-        String(16), default="command", server_default="command"
+        String(16), default="ready_only", server_default="ready_only"
     )
     topic_mode: Mapped[str] = mapped_column(
         String(16), default="all", server_default="all"
