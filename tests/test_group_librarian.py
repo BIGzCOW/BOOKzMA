@@ -1525,9 +1525,9 @@ def test_group_help_ready_only_mode(bot_dispatcher, telegram, monkeypatch):
     )
     replies.assert_awaited_once()
     text = replies.await_args.args[0]
-    assert "جملهٔ آماده" in text
     assert "/search" in text
-    assert "/bookzma" in text
+    assert "کتاب هزار و یک شب" in text
+    assert "کسی کتاب هزار و یک شب رو داره؟" in text
 
 
 def test_group_help_standalone_kelmat(bot_dispatcher, telegram, monkeypatch):
@@ -1845,6 +1845,8 @@ def test_group_help_all_messages_mode(bot_dispatcher, telegram, monkeypatch):
     text = replies.await_args.args[0]
     assert "/search" in text
     assert "جملهٔ آماده" in text
+    assert "کتاب هزار و یک شب" in text
+    assert "کسی کتاب ۱۹۸۴ رو داره؟" in text
 
 
 def test_group_help_every_message_mode(bot_dispatcher, telegram, monkeypatch):
@@ -1860,6 +1862,8 @@ def test_group_help_every_message_mode(bot_dispatcher, telegram, monkeypatch):
     replies.assert_awaited_once()
     text = replies.await_args.args[0]
     assert "هر پیام متنی کوتاه" in text
+    assert "هزار و یک شب" in text
+    assert "کتاب داستایفسکی" in text
 
 
 # ---------------------------------------------------------------------------
