@@ -1212,7 +1212,12 @@ def group_librarian_topics_kb(
 ) -> InlineKeyboardMarkup:
     rows = []
     for thread_id, name, override, is_closed in topics:
-        label = name or ("جنرال" if thread_id == 1 else "تاپیک (بدون نام)")
+        if name:
+            label = name
+        elif thread_id == 1:
+            label = "جنرال"
+        else:
+            label = f"تاپیک {fa(thread_id)}"
         label = label[:28]
         state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض"
         if is_closed:

@@ -1458,7 +1458,7 @@ def group_librarian_topics(
         elif thread_id == 1:
             label = "جنرال"
         else:
-            label = "تاپیک (بدون نام)"
+            label = f"تاپیک {fa(thread_id)}"
         state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض گروه"
         closed = " · بسته" if is_closed else ""
         lines.append(f"• {label}: {state}{closed}")
@@ -1466,7 +1466,7 @@ def group_librarian_topics(
     lines.append("با دکمه‌ها وضعیت هر تاپیک بین فعال/غیرفعال/پیش‌فرض گروه می‌چرخد.")
     lines.append("")
     lines.append("اگر تاپیکی در این فهرست نیست، داخل همان تاپیک /bookzma capture را اجرا کن.")
-    lines.append("نام تاپیک‌هایی که قبل از Join ربات ساخته شده‌اند، در دسترس ربات نیست و به عنوان «تاپیک (بدون نام)» نمایش داده می‌شوند.")
+    lines.append("نام تاپیک‌هایی که قبل از Join ربات ساخته شده‌اند، در دسترس ربات نیست؛ برای آن‌ها شماره تاپیک نمایش داده می‌شود.")
     return "\n".join(lines)
 
 
