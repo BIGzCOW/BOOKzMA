@@ -1605,6 +1605,31 @@ def test_reply_to_other_bot_is_rejected(bot_dispatcher, telegram, monkeypatch):
     replies.assert_not_awaited()
 
 
+def test_reply_to_our_bot_without_pattern_still_searches(
+    bot_dispatcher, telegram, monkeypatch
+):
+    # Reply text "بینوایان" matches no ready-phrase pattern, so detect_query is
+    # None; replying to our own bot in ready_only mode must still search with
+    # the whole reply text.
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="ready_only", enabled=True))
+    search = AsyncMock(return_value=([hit()], False))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    msg = _reply_message(
+        "بینوایان",
+        reply_from_user=User(id=123456, is_bot=True, first_name="Bot"),
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot, Update(update_id=1, message=msg),
+            session=_session(), settings=_settings(),
+        )
+    )
+    search.assert_awaited_once()
+    assert search.await_args.args[1] == "بینوایان"
+    replies.assert_awaited_once()
+
+
 # ---------------------------------------------------------------------------
 # Welcome message: new vs returning group (GL-06)
 # ---------------------------------------------------------------------------
@@ -1656,7 +1681,7 @@ def test_welcome_returning_group_disabled(monkeypatch):
 def test_search_many_results_shows_suggestion(bot_dispatcher, telegram, monkeypatch):
     bot, replies, _copy = telegram
     _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
-    search = AsyncMock(return_value=SearchResult([hit()], True, 25))
+    search = AsyncMock(return_value=SearchResult([hit()], True, 3005))
     monkeypatch.setattr(glh.book_catalog, "search", search)
     asyncio.run(
         bot_dispatcher.feed_update(
@@ -1708,7 +1733,7 @@ def test_gl_all_callback_shows_results(bot_dispatcher, telegram, monkeypatch):
         glh.gl_repo, "get_session", AsyncMock(return_value=_valid_session_row())
     )
     monkeypatch.setattr(glh.gl_repo, "touch_session_offset", AsyncMock())
-    search = AsyncMock(return_value=SearchResult([hit()], True, 25))
+    search = AsyncMock(return_value=SearchResult([hit()], True, 3005))
     monkeypatch.setattr(glh.book_catalog, "search", search)
 
     # First search triggers suggestion

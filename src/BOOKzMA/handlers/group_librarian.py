@@ -53,7 +53,7 @@ GROUP_SELECT_RE = re.compile(r"glcfg:group:(-?\d{1,20})")
 TOPICS_PAGE_RE = re.compile(r"glcfg:topics:(\d{1,4})")
 TOPICS_PER_PAGE = 5
 GUIDE_DELETE_DELAY_SECONDS = 120
-MANY_RESULTS_THRESHOLD = 20
+MANY_RESULTS_THRESHOLD = 3000
 _pending_deletions: set[asyncio.Task] = set()
 _cached_bot_username: str | None = None
 
@@ -675,13 +675,19 @@ async def on_group_help(
 
 
 async def _all_messages_filter(
-    message: Message, session: AsyncSession | None = None
+    message: Message,
+    session: AsyncSession | None = None,
+    bot: Bot | None = None,
 ) -> dict | bool:
     """Select detector hits, or any short text in an every-message topic.
 
     Replies trigger too: in forum topics most messages are sent as replies,
     and both ambient modes are explicit opt-ins (detector phrases are exact
     request shapes; every-message is per-topic opt-in, rate-limited).
+
+    A reply to our own bot always runs a search with the whole reply text as
+    the query, even when it does not match a ready-phrase pattern (command
+    mode stays restricted: only /search triggers there).
     """
     if not _eligible_sender(message):
         return False
@@ -692,6 +698,30 @@ async def _all_messages_filter(
             message.chat.id, _effective_thread(message),
         )
         return {"librarian_query": query}
+    reply_to = message.reply_to_message
+    if (
+        reply_to is not None
+        and reply_to.from_user is not None
+        and reply_to.from_user.is_bot
+        and bot is not None
+        and reply_to.from_user.id == bot.id
+    ):
+        try:
+            snapshot = await svc.get_snapshot(session, message.chat.id)
+        except Exception:
+            snapshot = None
+        if (
+            snapshot is not None
+            and snapshot.effectively_enabled
+            and snapshot.detection_mode in ("all_messages", "ready_only")
+        ):
+            raw = (message.text or "").strip()
+            if raw and not raw.startswith("/"):
+                log.info(
+                    "librarian ambient filter hit=reply_to_bot chat=%s thread=%s",
+                    message.chat.id, _effective_thread(message),
+                )
+                return {"librarian_query": raw}
     every = svc.every_message_query(message.text)
     if every is None or session is None:
         return False
