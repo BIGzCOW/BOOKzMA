@@ -835,7 +835,8 @@ def test_toggle_button_label_is_action():
     labels = {b.callback_data: b.text for row in off_kb.inline_keyboard for b in row}
     assert labels["glcfg:toggle"] == "🟢 روشن‌کردن کتابدار"
     assert "glcfg:detect:every_message" in labels
-    assert labels["glcfg:detect:all_messages"] == "دستور + عبارت‌های آماده"
+    assert labels["glcfg:detect:all_messages"] == "دستور + عبارت آماده"
+    assert "glcfg:detect:ready_only" in labels
 
 
 def test_more_menu_shows_librarian_only_when_requested():
@@ -970,7 +971,7 @@ def test_capture_in_general_topic_activates_it(bot_dispatcher, telegram, monkeyp
             session=_session(), settings=_settings(),
         )
     )
-    glh.gl_repo.observe_topic.assert_awaited_once_with(ANY, GROUP_ID, 1)
+    glh.gl_repo.observe_topic.assert_awaited_once_with(ANY, GROUP_ID, 1, name=None)
     glh.gl_repo.set_topic_override.assert_awaited_once_with(ANY, GROUP_ID, 1, True)
     replies.assert_awaited_once_with(texts.GL_CAPTURE_OK, reply_markup=None)
 
@@ -1430,3 +1431,454 @@ def test_every_message_reply_in_named_topic_answers(
     )
     search.assert_awaited_once()
     replies.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# New ready-phrase detector cases (GL-03)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("کتاب‌های هزار و یک spun", "هزار و یک spun"),
+        ("کتاب‌های جورج", "جورج"),
+        ("کتاب های داستایفسکی", "داستایفسکی"),
+        ("آیا کتاب ۱۹۸۴ موجوده؟", "1984"),
+        ("دنبال کتاب شازده کوچولو می‌گردم", "شازده کوچولو"),
+        ("کسی نسخه‌ای از کتاب ۱۹۸۴ داره؟", "1984"),
+        ("نسخه‌ای از شازده کوچولو دارید؟", "شازده کوچولو"),
+        ("برای کتاب شازده کوچولو دنبال فایل می‌گردم", "شازده کوچولو"),
+        ("کتاب هزار و یک spun رو می‌خوام", "هزار و یک spun"),
+        ("کسی هزار و یک spun رو داره؟", "هزار و یک spun"),
+    ],
+)
+def test_detector_new_ready_phrase_cases(text, expected):
+    assert svc.detect_query(text) == expected
+
+
+def test_detector_rejects_statements_and_generic():
+    assert svc.detect_query("امروز کتاب خیلی خوبی خوندم.") is None
+    assert svc.detect_query("کتاب x") is None
+    assert svc.detect_query("کتابی") is None
+
+
+# ---------------------------------------------------------------------------
+# New detection mode: ready_only (GL-01)
+# ---------------------------------------------------------------------------
+
+
+def test_librarian_group_default_detection_mode_is_ready_only():
+    from BOOKzMA.db.models import LibrarianGroup
+
+    c = LibrarianGroup.__table__.c.detection_mode
+    assert c.default.arg == "ready_only"
+    assert str(c.server_default.arg) == "ready_only"
+
+
+def test_search_command_disabled_in_ready_only_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="ready_only", enabled=True))
+    search = AsyncMock()
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف Corwin")),
+            session=_session(),
+            settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    assert texts.GL_SEARCH_DISABLED_GUIDE in replies.await_args.args[0]
+    search.assert_not_awaited()
+
+
+def test_search_empty_query_guide_in_active_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
+    search = AsyncMock()
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search")),
+            session=_session(),
+            settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    assert texts.GL_SEARCH_EMPTY_GUIDE in replies.await_args.args[0]
+    search.assert_not_awaited()
+
+
+def test_group_help_ready_only_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="ready_only", enabled=True))
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/help")),
+            session=_session(),
+            settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "جملهٔ آماده" in text
+    assert "/search" in text
+    assert "/bookzma" in text
+
+
+def test_group_help_standalone_kelmat(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("کمک")),
+            session=_session(),
+            settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    assert "/search" in replies.await_args.args[0]
+
+
+# ---------------------------------------------------------------------------
+# Reply to this bot (GL-04)
+# ---------------------------------------------------------------------------
+
+
+def _reply_message(text, *, reply_from_user):
+    return Message(
+        message_id=10,
+        date=datetime(2026, 12, 15, tzinfo=timezone.utc),
+        chat=Chat(id=GROUP_ID, type="supergroup", title="گروه کتاب"),
+        from_user=User(id=11, is_bot=False, first_name="خواننده"),
+        text=text,
+        reply_to_message=Message(
+            message_id=5,
+            date=datetime(2026, 12, 15, tzinfo=timezone.utc),
+            chat=Chat(id=GROUP_ID, type="supergroup", title="گروه کتاب"),
+            from_user=reply_from_user,
+            text="پیشنوم",
+        ),
+    )
+
+
+def test_reply_to_our_bot_triggers_search(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="all_messages", enabled=True))
+    search = AsyncMock(return_value=([hit()], False))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    msg = _reply_message(
+        "کتاب بوف Corwin",
+        reply_from_user=User(id=123456, is_bot=True, first_name="Bot"),
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot, Update(update_id=1, message=msg),
+            session=_session(), settings=_settings(),
+        )
+    )
+    search.assert_awaited_once()
+    replies.assert_awaited_once()
+
+
+def test_reply_to_other_bot_is_rejected(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="all_messages", enabled=True))
+    search = AsyncMock(return_value=([hit()], False))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    msg = _reply_message(
+        "کتاب بوف Corwin",
+        reply_from_user=User(id=999, is_bot=True, first_name="ربات دیگر"),
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot, Update(update_id=1, message=msg),
+            session=_session(), settings=_settings(),
+        )
+    )
+    search.assert_not_awaited()
+    replies.assert_not_awaited()
+
+
+def test_reply_to_our_bot_without_pattern_still_searches(
+    bot_dispatcher, telegram, monkeypatch
+):
+    # Reply text "بینوایان" matches no ready-phrase pattern, so detect_query is
+    # None; replying to our own bot in ready_only mode must still search with
+    # the whole reply text.
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="ready_only", enabled=True))
+    search = AsyncMock(return_value=([hit()], False))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    msg = _reply_message(
+        "بینوایان",
+        reply_from_user=User(id=123456, is_bot=True, first_name="Bot"),
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot, Update(update_id=1, message=msg),
+            session=_session(), settings=_settings(),
+        )
+    )
+    search.assert_awaited_once()
+    assert search.await_args.args[1] == "بینوایان"
+    replies.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# Welcome message: new vs returning group (GL-06)
+# ---------------------------------------------------------------------------
+
+
+def test_welcome_new_group(monkeypatch):
+    bot = NS(send_message=AsyncMock())
+    monkeypatch.setattr(glh.gl_repo, "get_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(glh.gl_repo, "upsert_group_on_join", AsyncMock())
+    event = NS(
+        chat=NS(id=GROUP_ID, type="supergroup", title="گروه جدید", is_forum=False),
+        new_chat_member=NS(status="member"),
+    )
+    asyncio.run(glh.on_my_chat_member(event, _session(), bot))
+    bot.send_message.assert_awaited_once_with(GROUP_ID, texts.GL_WELCOME)
+
+
+def test_welcome_returning_group_active(monkeypatch):
+    bot = NS(send_message=AsyncMock())
+    existing = NS(enabled=True, lifecycle_status="removed")
+    monkeypatch.setattr(glh.gl_repo, "get_group", AsyncMock(return_value=existing))
+    monkeypatch.setattr(glh.gl_repo, "upsert_group_on_join", AsyncMock())
+    event = NS(
+        chat=NS(id=GROUP_ID, type="supergroup", title="گروه", is_forum=False),
+        new_chat_member=NS(status="member"),
+    )
+    asyncio.run(glh.on_my_chat_member(event, _session(), bot))
+    bot.send_message.assert_awaited_once_with(GROUP_ID, texts.GL_WELCOME_BACK_ACTIVE)
+
+
+def test_welcome_returning_group_disabled(monkeypatch):
+    bot = NS(send_message=AsyncMock())
+    existing = NS(enabled=False, lifecycle_status="removed")
+    monkeypatch.setattr(glh.gl_repo, "get_group", AsyncMock(return_value=existing))
+    monkeypatch.setattr(glh.gl_repo, "upsert_group_on_join", AsyncMock())
+    event = NS(
+        chat=NS(id=GROUP_ID, type="supergroup", title="گروه", is_forum=False),
+        new_chat_member=NS(status="member"),
+    )
+    asyncio.run(glh.on_my_chat_member(event, _session(), bot))
+    bot.send_message.assert_awaited_once_with(GROUP_ID, texts.GL_WELCOME_BACK_DISABLED)
+
+
+# ---------------------------------------------------------------------------
+# Many-results suggestion (GL-01)
+# ---------------------------------------------------------------------------
+
+
+def test_search_many_results_shows_suggestion(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
+    search = AsyncMock(return_value=SearchResult([hit()], True, 3005))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف کور")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "نتایج جست‌وجوی این عبارت خیلی زیاده" in text
+    markup = replies.await_args.kwargs["reply_markup"]
+    callbacks = {
+        b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data
+    }
+    assert any(cb and cb.startswith("gl:all:") for cb in callbacks)
+    search.assert_awaited_once()
+
+
+def test_search_many_results_few_results_no_suggestion(
+    bot_dispatcher, telegram, monkeypatch
+):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
+    search = AsyncMock(return_value=SearchResult([hit()], False, 3))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف کور")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "نتایج جست‌وجو این عبارت خیلی زیاده" not in text
+    markup = replies.await_args.kwargs["reply_markup"]
+    callbacks = {
+        b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data
+    }
+    assert not any(cb and cb.startswith("gl:all:") for cb in callbacks)
+
+
+def test_gl_all_callback_shows_results(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    row = group_row(detection_mode="command", enabled=True)
+    _patch_repo(monkeypatch, row=row)
+    monkeypatch.setattr(
+        glh.gl_repo, "get_session", AsyncMock(return_value=_valid_session_row())
+    )
+    monkeypatch.setattr(glh.gl_repo, "touch_session_offset", AsyncMock())
+    search = AsyncMock(return_value=SearchResult([hit()], True, 3005))
+    monkeypatch.setattr(glh.book_catalog, "search", search)
+
+    # First search triggers suggestion
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/search بوف کور")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    markup = replies.await_args.kwargs["reply_markup"]
+    all_cb = [
+        b.callback_data
+        for row_kb in markup.inline_keyboard
+        for b in row_kb
+        if b.callback_data and b.callback_data.startswith("gl:all:")
+    ][0]
+
+    # Click "نمایش همه نتایج"
+    replies.reset_mock()
+    search.reset_mock()
+    cb = CallbackQuery(
+        id="cb-all",
+        from_user=User(id=11, is_bot=False, first_name="خواننده"),
+        chat_instance="synthetic",
+        data=all_cb,
+        message=_message("screen"),
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=2, callback_query=cb),
+            session=_session(), settings=_settings(),
+        )
+    )
+    search.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# Capture with topic name
+# ---------------------------------------------------------------------------
+
+
+def test_capture_stores_existing_topic_name(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    existing_topic = NS(thread_id=7, name="تاپیک étroit", enabled_override=None)
+    row = group_row(is_forum=True, topic_mode="selected")
+    _patch_repo(monkeypatch, row=row)
+    monkeypatch.setattr(
+        glh.gl_repo, "get_topic", AsyncMock(return_value=existing_topic)
+    )
+    monkeypatch.setattr(
+        Bot, "get_chat_member", AsyncMock(return_value=NS(status="administrator"))
+    )
+    svc.invalidate_admin_cache()
+    msg = Message(
+        message_id=10,
+        date=datetime(2026, 12, 15, tzinfo=timezone.utc),
+        chat=Chat(id=GROUP_ID, type="supergroup", title="گروه کتاب", is_forum=True),
+        from_user=User(id=11, is_bot=False, first_name="خواننده"),
+        text="/bookzma capture",
+        message_thread_id=7,
+    )
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=msg),
+            session=_session(), settings=_settings(),
+        )
+    )
+    glh.gl_repo.observe_topic.assert_awaited_once_with(
+        ANY, GROUP_ID, 7, name="تاپیک étroit"
+    )
+
+
+# ---------------------------------------------------------------------------
+# /help for all four modes
+# ---------------------------------------------------------------------------
+
+
+def test_group_help_command_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="command", enabled=True))
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/help")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "/search" in text
+    assert "هزار و یک شب" in text
+
+
+def test_group_help_all_messages_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="all_messages", enabled=True))
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/help")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "/search" in text
+    assert "جملهٔ آماده" in text
+
+
+def test_group_help_every_message_mode(bot_dispatcher, telegram, monkeypatch):
+    bot, replies, _copy = telegram
+    _patch_repo(monkeypatch, row=group_row(detection_mode="every_message", enabled=True))
+    asyncio.run(
+        bot_dispatcher.feed_update(
+            bot,
+            Update(update_id=1, message=_message("/help")),
+            session=_session(), settings=_settings(),
+        )
+    )
+    replies.assert_awaited_once()
+    text = replies.await_args.args[0]
+    assert "هر پیام متنی کوتاه" in text
+
+
+# ---------------------------------------------------------------------------
+# Welcome message for forum group
+# ---------------------------------------------------------------------------
+
+
+def test_welcome_new_forum_group(monkeypatch):
+    bot = NS(send_message=AsyncMock())
+    monkeypatch.setattr(glh.gl_repo, "get_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(glh.gl_repo, "upsert_group_on_join", AsyncMock())
+    event = NS(
+        chat=NS(
+            id=GROUP_ID, type="supergroup", title="گروه فروم", is_forum=True
+        ),
+        new_chat_member=NS(status="member"),
+    )
+    asyncio.run(glh.on_my_chat_member(event, _session(), bot))
+    bot.send_message.assert_awaited_once()
+    args = bot.send_message.await_args
+    assert args.args[0] == GROUP_ID
+    assert texts.GL_WELCOME_FORUM_CAPTURE in args.args[1]

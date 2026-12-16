@@ -37,24 +37,122 @@ MAX_DETECTOR_WORDS = 12
 # Request detector (all-messages mode): explicit intent only, pure function.
 # ---------------------------------------------------------------------------
 
-_GREETING_RE = re.compile(r"^(?:سلام|دوستان|لطفا|ببخشید)(?:\s+|$)")
-_HAS_VERB = r"(?:داره|دارید|دارین|دارند)"
-_PATTERNS = (
-    re.compile(
-        rf"^(?:آیا\s+)?(?:کسی|یه نفر)(?:\s+کتاب)?\s+(.+?)\s+(?:رو|را)\s+{_HAS_VERB}$"
-    ),
-    re.compile(rf"^(.+?)\s+(?:رو|را)\s+(?:کسی\s+)?{_HAS_VERB}$"),
-    re.compile(r"^(.+?)\s+(?:رو|را)\s+سراغ\s+(?:دارید|دارین|داری)$"),
-    re.compile(r"^کسی\s+از\s+(?:کتاب\s+)?(.+?)\s+خبر\s+داره$"),
-    re.compile(r"^(?:دنبال\s+کتاب|دنبال|کتاب|رمان)\s+(.+?)\s+هست$"),
-    re.compile(r"^(?:دنبال\s+کتاب|دنبال|کتاب|رمان)\s+(.+)$"),
-    re.compile(r"^کتابی\s+(?:به\s+اسم|با\s+نام)\s+(.+)$"),
-    re.compile(r"^(.+?)\s+رو\s+(?:میخوام|میخام)$"),
-    re.compile(r"^میخوام\s+کتاب\s+(.+?)(?:\s+رو\s+بخونم)?$"),
-    re.compile(r"^(?:does anyone have|looking for)\s+(.+)$"),
-)
-_GENERIC_QUERIES = frozenset({"کتاب", "کسی", "رمان", "دنبال", "کسی کتاب"})
+_GREETING_RE = re.compile(r"^(?:سلام|دوستان|لطفا|ببخشید|آیا)\s+")
 _REJECT_MARKERS = ("http://", "https://", "t.me", "@")
+
+# Words that, when they are the whole extracted query, carry no search intent.
+_GENERIC_QUERIES = frozenset(
+    {
+        "کتاب",
+        "کتابی",
+        "کتاب‌ها",
+        "کتابها",
+        "کتابهای",
+        "کتاب های",
+        "کتب",
+        "کسی",
+        "رمان",
+        "داستان",
+        "نسخه",
+        "نسخه‌ای",
+    }
+)
+
+# Leading book/article words to strip from a captured candidate (longest first).
+_LEADING_BOOK_PHRASES = (
+    "کتابی به اسم",
+    "کتابی با نام",
+    "نسخه فارسی",
+    "نسخه‌ای از",
+    "نسخه از",
+    "کتاب‌های",
+    "کتابها",
+    "کتاب های",
+    "ها",
+    "های",
+    "کتابی",
+    "کتاب",
+    "کتب",
+    "رمان",
+    "داستان",
+    "نسخه",
+)
+
+# Trailing request/question markers to strip from a captured candidate.
+_TRAILING_MARKER_RE = re.compile(
+    r"\s+(?:رو|را)\s+(?:کسی\s+)?"
+    r"(?:داره|دارید|دارین|دارند|موجوده|موجود|پیدا\s*میشه|می\s*خوام|میخوام|هست|خبر\s*دار)"
+    r"\s*$",
+    re.IGNORECASE,
+)
+
+# Negative signal: a past-tense reading statement, not a search request.
+_NEGATIVE_STATEMENT_RE = re.compile(
+    r"\b(خوندم|خواندیم|خوانده‌ام|خوندی|خوانده‌ای|خواند|خوانده)\b"
+)
+
+_PATTERNS = (
+    # کسی کتاب <title> رو داره / دارید / دارین / دارند
+    re.compile(r"^کسی\s+کتاب\s+(.+?)\s+(?:رو|را)\s+(?:داره|دارید|دارند|دارند)\s*$"),
+    # کسی <title> رو داره / دارید / دارین / دارند
+    re.compile(r"^کسی\s+(.+?)\s+(?:رو|را)\s+(?:داره|دارند|دارند)\s*$"),
+    # آیا کسی <title> رو داره
+    re.compile(r"^آیا\s+(?:کسی\s+)?(.+?)\s+(?:رو|را)\s+(?:داره|دارند|دارند)\s*$"),
+    # <title> رو سراغ دارید / دارین / داری
+    re.compile(r"^(.+?)\s+(?:رو|را)\s+سراغ\s+(?:دارید|دارند|داری)\s*$"),
+    # کسی از کتاب <title> خبر داره / دارند
+    re.compile(r"^کسی\s+از\s+(?:کتاب\s+)?(.+?)\s+خبر\s+(?:داره|دارند)\s*$"),
+    # کتاب <title> موجوده / پیدا میشه / هست
+    re.compile(r"^کتاب\s+(.+?)\s+(?:موجوده|موجود|پیدا\s*میشه|پیدا\s*شد|هست)\s*$"),
+    # دنبال کتاب <title> می‌گردم / هستم
+    re.compile(r"^دنبال\s+کتاب\s+(.+?)\s+(?:می\s*گردم|هستم)\s*$"),
+    # دنبال کتاب <title> (بدون فعل انتهایی)
+    re.compile(r"^دنبال\s+کتاب\s+(.+?)\s*$"),
+    # دنبال <title> هستم / می‌گردم
+    re.compile(r"^دنبال\s+(.+?)\s+(?:می\s*گردم|هستم)\s*$"),
+    # کسی نسخه‌ای از کتاب <title> داره   (ZWNJ -> space after normalization)
+    re.compile(r"^کسی\s+نسخه\s+ای\s+(?:از\s+)?کتاب\s+(.+?)\s+داره\s*$"),
+    # نسخه‌ای از <title> دارید؟
+    re.compile(r"^نسخه\s+ای\s+از\s+(.+?)\s+دارید\s*$"),
+    # نسخه فارسی <title> رو می‌خوام
+    re.compile(r"^نسخه\s+فارسی\s+(.+?)\s+رو\s+می\s*خوام\s*$"),
+    # کتاب <title> رو می‌خوام
+    re.compile(r"^کتاب\s+(.+?)\s+رو\s+می\s*خوام\s*$"),
+    # <title> رو می‌خوام
+    re.compile(r"^(.+?)\s+رو\s+می\s*خوام\s*$"),
+    # میخوام کتاب <title>
+    re.compile(r"^می\s*خوام\s+کتاب\s+(.+?)(?:\s+رو\s+بخونم)?\s*$"),
+    # برای کتاب <title> دنبال فایل می‌گردم
+    re.compile(r"^برای\s+کتاب\s+(.+?)\s+دنبال\s+فایل\s+می\s*گردم\s*$"),
+    # کتابی به اسم / با نام <title>
+    re.compile(r"^کتابی\s+(?:به\s+اسم|با\s+نام)\s+(.+?)\s*$"),
+    # direct: <book-word> <title> (last resort; book-word incl. plural comes first)
+    re.compile(
+        r"^(?:کتاب‌های|کتابهای|کتاب‌ها|کتاب های|کتابی?(?:ها)?|کتب|رمان|داستان)\s+(.+?)\s*$"
+    ),
+    # generic: <title> رو کسی داره / دارید / دارین / دارند
+    re.compile(
+        r"^(.+?)\s+(?:رو|را)\s+(?:کسی\s+)?(?:داره|دارید|دارند|دارند)\s*$"
+    ),
+    # English requests
+    re.compile(r"^(?:does anyone have|looking for)\s+(.+?)\s*$", re.IGNORECASE),
+)
+
+
+def _clean_detected_query(candidate: str) -> str | None:
+    """Strip leading book-words and trailing markers from a captured candidate."""
+    candidate = candidate.strip(" ؟!،.:")
+    for phrase in _LEADING_BOOK_PHRASES:
+        if candidate == phrase:
+            return None
+        if candidate.startswith(phrase + " "):
+            candidate = candidate[len(phrase) :].strip(" ؟!،.:")
+            break
+    candidate = _TRAILING_MARKER_RE.sub("", candidate).strip(" ؟!،.:")
+    candidate = re.sub(r"\s+", " ", candidate).strip()
+    if len(candidate) < 2 or candidate in _GENERIC_QUERIES:
+        return None
+    return candidate[:120]
 
 
 def detect_query(text: str | None) -> str | None:
@@ -71,10 +169,13 @@ def detect_query(text: str | None) -> str | None:
     lowered = stripped.lower()
     if any(marker in lowered for marker in _REJECT_MARKERS):
         return None
-    normalized = normalize_catalog_text(stripped).strip(" ؟?!،.")
+    normalized = normalize_catalog_text(stripped).strip(" ؟!،.")
     if not normalized or len(normalized) > 120:
         return None
     if len(normalized.split()) > MAX_DETECTOR_WORDS:
+        return None
+    # A past-tense reading statement is not a search request.
+    if _NEGATIVE_STATEMENT_RE.search(normalized):
         return None
     candidate = normalized
     for _ in range(3):
@@ -86,10 +187,9 @@ def detect_query(text: str | None) -> str | None:
         match = pattern.match(candidate)
         if match is None:
             continue
-        query = match.group(1).strip(" ؟?!،.")
-        if len(query) < 2 or query in _GENERIC_QUERIES:
-            return None
-        return query[:120]
+        query = _clean_detected_query(match.group(1))
+        if query is not None:
+            return query
     return None
 
 

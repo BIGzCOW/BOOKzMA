@@ -1112,6 +1112,12 @@ def group_librarian_results_kb(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def group_librarian_many_results_kb(session_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_btn("نمایش همه نتایج", f"gl:all:{session_id}")]]
+    )
+
+
 def group_librarian_detail_kb(channel_url: str, session_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -1157,6 +1163,13 @@ def group_librarian_config_kb(
         [
             _btn(
                 _marked(
+                    texts.GL_DETECTION_LABELS["ready_only"],
+                    detection_mode == "ready_only",
+                ),
+                "glcfg:detect:ready_only",
+            ),
+            _btn(
+                _marked(
                     texts.GL_DETECTION_LABELS["every_message"],
                     detection_mode == "every_message",
                 ),
@@ -1199,7 +1212,12 @@ def group_librarian_topics_kb(
 ) -> InlineKeyboardMarkup:
     rows = []
     for thread_id, name, override, is_closed in topics:
-        label = name or ("جنرال" if thread_id == 1 else f"تاپیک {fa(thread_id)}")
+        if name:
+            label = name
+        elif thread_id == 1:
+            label = "جنرال"
+        else:
+            label = f"تاپیک {fa(thread_id)}"
         label = label[:28]
         state = "فعال" if override is True else "غیرفعال" if override is False else "پیش‌فرض"
         if is_closed:

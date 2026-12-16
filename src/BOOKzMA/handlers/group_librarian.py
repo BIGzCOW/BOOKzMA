@@ -3,6 +3,7 @@
 Group delivery is link-only: no file is ever copied/sent into a group.
 """
 
+import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -45,11 +46,15 @@ FULL_ITEM_SEPARATOR = "-----"
 MAX_OFFSET = 9_999
 PAGE_RE = re.compile(r"gl:p:(\d{1,18}):(\d{1,6})")
 OPEN_RE = re.compile(r"gl:o:(\d{1,18}):(\d{1,20})")
+ALL_RE = re.compile(r"gl:all:(\d{1,18})")
 BACK_RE = re.compile(r"gl:back:(\d{1,18})")
 TOPIC_RE = re.compile(r"glcfg:topic:(\d{1,18})")
 GROUP_SELECT_RE = re.compile(r"glcfg:group:(-?\d{1,20})")
 TOPICS_PAGE_RE = re.compile(r"glcfg:topics:(\d{1,4})")
 TOPICS_PER_PAGE = 5
+GUIDE_DELETE_DELAY_SECONDS = 120
+MANY_RESULTS_THRESHOLD = 3000
+_pending_deletions: set[asyncio.Task] = set()
 _cached_bot_username: str | None = None
 
 
@@ -165,11 +170,33 @@ async def _record_selection(session: AsyncSession, chat_id: int, message_id: int
         log.warning("librarian selection write failed (%s)", type(error).__name__)
 
 
-async def _reply(message: Message, text: str, kb=None) -> None:
+async def _reply(message: Message, text: str, kb=None) -> Message | None:
     try:
-        await message.reply(text, reply_markup=kb)
+        return await message.reply(text, reply_markup=kb)
     except TelegramAPIError as error:
         log.warning("librarian reply failed (%s)", type(error).__name__)
+        return None
+
+
+async def _schedule_guide_delete(
+    bot: Bot, chat_id: int, message_id: int, delay: float = GUIDE_DELETE_DELAY_SECONDS
+) -> None:
+    """Delete a short-lived guide message after ``delay`` seconds.
+
+    Failures (missing delete permission, already gone) are swallowed so a
+    guide that cannot be removed never breaks the main flow.
+    """
+
+    async def _delete() -> None:
+        try:
+            await asyncio.sleep(delay)
+            await bot.delete_message(chat_id, message_id)
+        except (TelegramBadRequest, TelegramAPIError):
+            pass
+
+    task = asyncio.create_task(_delete())
+    _pending_deletions.add(task)
+    task.add_done_callback(lambda t: _pending_deletions.discard(t))
 
 
 async def _edit(message: Message, text: str, kb=None) -> bool:
@@ -314,6 +341,38 @@ async def _run_search(
         if mode == "command":
             await _reply(trigger, texts.CATALOG_NO_RESULTS)
         return
+    # Many-results suggestion: when the query matches a lot of books, don't
+    # dump the whole first page on the user. Instead offer a "show all" button
+    # so the user can refine or explicitly request the full list.
+    total_hits = getattr(result, "total_hits", None)
+    if (
+        total_hits is not None
+        and total_hits >= MANY_RESULTS_THRESHOLD
+        and mode != "all"
+    ):
+        search_session = await gl_repo.create_session(
+            session,
+            chat_id=chat_id,
+            thread_id=thread_id,
+            owner_user_id=user_id,
+            query=query,
+        )
+        await session.commit()
+        await _record_usage(
+            session,
+            chat_id,
+            user_id=user_id,
+            record_user=True,
+            searches=1,
+            searches_with_results=1,
+            result_pages=1,
+        )
+        await _reply(
+            trigger,
+            texts.GL_MANY_RESULTS_HINT,
+            keyboards.group_librarian_many_results_kb(search_session.id),
+        )
+        return
     search_session = await gl_repo.create_session(
         session,
         chat_id=chat_id,
@@ -374,7 +433,8 @@ async def on_my_chat_member(
         svc.invalidate_admin_cache(chat.id)
         return
     existing = await gl_repo.get_group(session, chat.id)
-    welcome = existing is None or existing.lifecycle_status == "removed"
+    is_new = existing is None
+    is_returning = existing is not None and existing.lifecycle_status == "removed"
     await gl_repo.upsert_group_on_join(
         session,
         chat_id=chat.id,
@@ -386,9 +446,21 @@ async def on_my_chat_member(
     await session.commit()
     svc.invalidate_snapshot(chat.id)
     svc.invalidate_admin_cache(chat.id)
-    if welcome:
+    if is_new:
+        welcome_text = texts.GL_WELCOME
+        if bool(getattr(chat, "is_forum", False)):
+            welcome_text += "\n\n" + texts.GL_WELCOME_FORUM_CAPTURE
+    elif is_returning:
+        welcome_text = (
+            texts.GL_WELCOME_BACK_ACTIVE
+            if existing.enabled
+            else texts.GL_WELCOME_BACK_DISABLED
+        )
+    else:
+        welcome_text = None
+    if welcome_text:
         try:
-            await bot.send_message(chat.id, texts.GL_WELCOME)
+            await bot.send_message(chat.id, welcome_text)
         except TelegramAPIError as error:
             log.warning("librarian welcome failed (%s)", type(error).__name__)
 
@@ -482,11 +554,24 @@ async def on_search_command(
     if await _topic_blocked(session, snapshot, message):
         await _reply(message, texts.GL_TOPIC_DISABLED)
         return
+    # In "فقط عبارت آماده" mode the /search command is disabled; guide the
+    # user to ready phrases instead of running a search.
+    if snapshot.detection_mode == "ready_only":
+        sent = await _reply(message, texts.GL_SEARCH_DISABLED_GUIDE)
+        if sent is not None:
+            await _schedule_guide_delete(bot, message.chat.id, sent.message_id)
+        return
+    raw_args = command.args or ""
+    if not raw_args.strip():
+        sent = await _reply(message, texts.GL_SEARCH_EMPTY_GUIDE)
+        if sent is not None:
+            await _schedule_guide_delete(bot, message.chat.id, sent.message_id)
+        return
     _display, _preview, query = clean_caption(
-        command.args or "", settings.channel_catalog_channel_username
+        raw_args, settings.channel_catalog_channel_username
     )
     if snapshot.detection_mode != "every_message":
-        detected = svc.detect_query(command.args or "")
+        detected = svc.detect_query(raw_args)
         if detected is not None:
             query = detected
     if len(query) < 2:
@@ -534,7 +619,13 @@ async def on_bookzma_command(
         if thread_id is None:
             await _reply(message, texts.GL_CAPTURE_HINT)
             return
-        await gl_repo.observe_topic(session, snapshot.chat_id, thread_id)
+        existing_topic = await gl_repo.get_topic(session, snapshot.chat_id, thread_id)
+        topic_name = existing_topic.name if existing_topic else None
+        # Telegram Bot API has no get_forum_topic method, so the real name is
+        # only available from forum_topic_created/edited events already stored.
+        await gl_repo.observe_topic(
+            session, snapshot.chat_id, thread_id, name=topic_name
+        )
         await gl_repo.set_topic_override(session, snapshot.chat_id, thread_id, True)
         await session.commit()
         svc.invalidate_snapshot(snapshot.chat_id)
@@ -559,14 +650,44 @@ async def on_bookzma_command(
     await _reply(message, text)
 
 
+@group_router.message(Command("help"))
+@group_router.message(F.text.func(lambda text: bool(text and text.strip() == "کمک")))
+async def on_group_help(
+    message: Message, session: AsyncSession, bot: Bot
+) -> None:
+    """Group-specific help: /help and the standalone word «کمک»."""
+    if not _eligible_sender(message):
+        return
+    snapshot = await _ensure_group(session, bot, message)
+    if not snapshot.effectively_enabled:
+        sent = await _reply(message, texts.GL_DISABLED)
+        if sent is not None:
+            await _schedule_guide_delete(bot, message.chat.id, sent.message_id)
+        return
+    sent = await _reply(
+        message,
+        texts.group_librarian_help(
+            detection_mode=snapshot.detection_mode, enabled=snapshot.enabled
+        ),
+    )
+    if sent is not None:
+        await _schedule_guide_delete(bot, message.chat.id, sent.message_id)
+
+
 async def _all_messages_filter(
-    message: Message, session: AsyncSession | None = None
+    message: Message,
+    session: AsyncSession | None = None,
+    bot: Bot | None = None,
 ) -> dict | bool:
     """Select detector hits, or any short text in an every-message topic.
 
     Replies trigger too: in forum topics most messages are sent as replies,
     and both ambient modes are explicit opt-ins (detector phrases are exact
     request shapes; every-message is per-topic opt-in, rate-limited).
+
+    A reply to our own bot always runs a search with the whole reply text as
+    the query, even when it does not match a ready-phrase pattern (command
+    mode stays restricted: only /search triggers there).
     """
     if not _eligible_sender(message):
         return False
@@ -577,6 +698,30 @@ async def _all_messages_filter(
             message.chat.id, _effective_thread(message),
         )
         return {"librarian_query": query}
+    reply_to = message.reply_to_message
+    if (
+        reply_to is not None
+        and reply_to.from_user is not None
+        and reply_to.from_user.is_bot
+        and bot is not None
+        and reply_to.from_user.id == bot.id
+    ):
+        try:
+            snapshot = await svc.get_snapshot(session, message.chat.id)
+        except Exception:
+            snapshot = None
+        if (
+            snapshot is not None
+            and snapshot.effectively_enabled
+            and snapshot.detection_mode in ("all_messages", "ready_only")
+        ):
+            raw = (message.text or "").strip()
+            if raw and not raw.startswith("/"):
+                log.info(
+                    "librarian ambient filter hit=reply_to_bot chat=%s thread=%s",
+                    message.chat.id, _effective_thread(message),
+                )
+                return {"librarian_query": raw}
     every = svc.every_message_query(message.text)
     if every is None or session is None:
         return False
@@ -620,8 +765,18 @@ async def on_all_messages(
     session: AsyncSession,
     settings: Settings,
     librarian_query: str,
+    bot: Bot,
     catalog_search: MeilisearchClient | None = None,
 ) -> None:
+    # A reply is a librarian search only when it targets a message sent by
+    # this bot itself; replies to other bots or to members are ignored.
+    reply_to = message.reply_to_message
+    if reply_to is not None:
+        ref_user = reply_to.from_user
+        # Only replies to another bot are rejected; replies to members and to
+        # this bot are still processed as a potential search.
+        if ref_user is not None and ref_user.is_bot and bot is not None and ref_user.id != bot.id:
+            return
     snapshot = await svc.get_snapshot(session, message.chat.id)
     if snapshot is None or not snapshot.effectively_enabled:
         log.info(
@@ -650,7 +805,7 @@ async def on_all_messages(
                     message.chat.id, thread_id,
                 )
                 return
-    elif snapshot.detection_mode == "all_messages":
+    elif snapshot.detection_mode in ("all_messages", "ready_only"):
         query = librarian_query
         if await _topic_blocked(session, snapshot, message):
             log.info(
@@ -668,7 +823,7 @@ async def on_all_messages(
         query=query,
         snapshot=snapshot,
         mode="ambient",
-        hint_on_block=snapshot.detection_mode == "all_messages",
+        hint_on_block=snapshot.detection_mode in ("all_messages", "ready_only"),
     )
 
 
@@ -856,6 +1011,29 @@ async def on_gl_back(
     )
 
 
+@group_router.callback_query(F.data.startswith("gl:all:"), flags={"book_form_input": True})
+async def on_gl_all(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    settings: Settings,
+    catalog_search: MeilisearchClient | None = None,
+) -> None:
+    """Show full results after a many-results suggestion was dismissed."""
+    match = ALL_RE.fullmatch(callback.data or "")
+    if match is None:
+        await _safe_answer(callback, texts.INVALID_ACTION, show_alert=True)
+        return
+    context = await _callback_context(callback, session, int(match[1]))
+    if context is None:
+        return
+    row, snapshot = context
+    if await _callback_rate_limited(callback, session, snapshot):
+        return
+    await _render_page(
+        callback, session, settings, catalog_search, row, 0, snapshot=snapshot
+    )
+
+
 @group_router.callback_query(F.data.startswith("gl:"))
 async def on_gl_unknown(callback: CallbackQuery) -> None:
     await _safe_answer(callback, texts.INVALID_ACTION, show_alert=True)
@@ -971,7 +1149,7 @@ async def on_config_detect(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, bot: Bot
 ) -> None:
     mode = (callback.data or "").removeprefix("glcfg:detect:")
-    if mode not in ("command", "all_messages", "every_message"):
+    if mode not in ("command", "all_messages", "ready_only", "every_message"):
         await _safe_answer(callback, texts.INVALID_ACTION, show_alert=True)
         return
     await _config_mutate(callback, state, session, bot, detection_mode=mode)
