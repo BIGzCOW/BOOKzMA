@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   F-12 and L-01 marked «در حال کار» with notes.
 
 ### Fixed
+- Group join gate spam: the channel-membership `JOIN_GATE` no longer fires inside
+  groups at all. The membership middleware now exempts every group/supergroup event
+  (librarian searches in any detection mode including ambient `every_message` texts,
+  Telegram service messages such as member joins, and callbacks), so channel
+  membership is only enforced in private chats.
 - L-01: `GET /api/v1/me/export` referenced non-existent model attributes and would crash;
   corrected to real columns (ReadingLog.day, Reminder fields, StreakFreeze.day/kind,
   Badge.code/awarded_day, MesbakEntry day/slot/daily_goal, PageLog.user_book_id/pages_read).

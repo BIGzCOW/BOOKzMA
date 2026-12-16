@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from BOOKzMA import keyboards, texts
 from BOOKzMA.handlers import group_librarian as glh
+from BOOKzMA.middlewares.membership import MembershipMiddleware
 from BOOKzMA.repositories.book_catalog import CatalogHit
 from BOOKzMA.services import group_librarian as svc
 from BOOKzMA.services.meilisearch import MeilisearchUnavailable, SearchResult
@@ -128,9 +129,96 @@ def test_membership_exemption_predicate():
     assert svc.is_librarian_event(NS(chat=group, data="gl:p:1:6", text=None))
     assert svc.is_librarian_event(NS(chat=group, text="کسی بوف کور رو داره؟"))
     assert svc.is_librarian_event(NS(chat=private, data="glcfg:toggle", text=None))
+    assert svc.is_librarian_event(
+        NS(chat=group, text=None, new_chat_members=[NS(id=42)])
+    )
+    assert svc.is_librarian_event(NS(chat=group, text=None, left_chat_member=NS(id=42)))
+    assert svc.is_librarian_event(NS(chat=group, text=None, pinned_message=NS(message_id=1)))
+    assert not svc.is_librarian_event(
+        NS(chat=private, text=None, new_chat_members=[NS(id=42)])
+    )
     assert not svc.is_librarian_event(NS(chat=private, text="کسی بوف کور رو داره؟"))
-    assert not svc.is_librarian_event(NS(chat=group, text="سلام دوستان"))
+    assert svc.is_librarian_event(NS(chat=group, text="سلام دوستان"))
+    assert svc.is_librarian_event(NS(chat=group, text="بوف کور"))
+    assert svc.is_librarian_event(NS(chat=group, text="امروز هوا خوبه"))
+    assert svc.is_librarian_event(NS(chat=group, data="unrelated:callback", text=None))
     assert not svc.is_librarian_event(NS(chat=private, text="/search بوف کور"))
+    assert not svc.is_librarian_event(NS(chat=private, text="بوف کور"))
+
+
+def test_middleware_group_join_service_message_skips_join_gate(monkeypatch):
+    async def run_test():
+        membership_check = AsyncMock(
+            side_effect=AssertionError("group join service messages must skip the join gate")
+        )
+        monkeypatch.setattr(
+            "BOOKzMA.middlewares.membership.missing_channels", membership_check
+        )
+        answers = []
+
+        async def fake_answer(self, text=None, **_kwargs):
+            answers.append(text)
+
+        monkeypatch.setattr(Message, "answer", fake_answer)
+        middleware = MembershipMiddleware()
+        handled = AsyncMock(return_value="handled")
+        joiner = User(id=42, is_bot=False, first_name="Ali")
+        event = Message(
+            message_id=1,
+            date=datetime(2026, 12, 16, tzinfo=timezone.utc),
+            chat=Chat(id=GROUP_ID, type="supergroup"),
+            from_user=joiner,
+            new_chat_members=[joiner],
+        )
+        result = await middleware(
+            handled,
+            event,
+            {"event_from_user": joiner, "bot": object(), "session": object()},
+        )
+        assert result == "handled"
+        handled.assert_awaited_once()
+        membership_check.assert_not_awaited()
+        assert answers == []
+
+    asyncio.run(run_test())
+
+
+@pytest.mark.parametrize("text", ["سلام دوستان", "بوف کور", "امروز هوا خوبه"])
+def test_middleware_group_plain_message_skips_join_gate(monkeypatch, text):
+    async def run_test():
+        membership_check = AsyncMock(
+            side_effect=AssertionError("group messages must skip the join gate")
+        )
+        monkeypatch.setattr(
+            "BOOKzMA.middlewares.membership.missing_channels", membership_check
+        )
+        answers = []
+
+        async def fake_answer(self, text=None, **_kwargs):
+            answers.append(text)
+
+        monkeypatch.setattr(Message, "answer", fake_answer)
+        middleware = MembershipMiddleware()
+        handled = AsyncMock(return_value="handled")
+        sender = User(id=42, is_bot=False, first_name="Ali")
+        event = Message(
+            message_id=1,
+            date=datetime(2026, 12, 16, tzinfo=timezone.utc),
+            chat=Chat(id=GROUP_ID, type="supergroup"),
+            from_user=sender,
+            text=text,
+        )
+        result = await middleware(
+            handled,
+            event,
+            {"event_from_user": sender, "bot": object(), "session": object()},
+        )
+        assert result == "handled"
+        handled.assert_awaited_once()
+        membership_check.assert_not_awaited()
+        assert answers == []
+
+    asyncio.run(run_test())
 
 
 # ---------------------------------------------------------------------------
